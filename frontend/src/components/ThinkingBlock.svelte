@@ -1,6 +1,6 @@
 <script lang="ts">
   // ThinkingBlock — Collapsible Thought Process Drawer
-  // Human language, zero log dumps, pure Apple spring motion.
+  // Linear-grade minimal sleek reasoning disclosure with crisp monospace accents.
   interface Props {
     text: string;
     streaming: boolean;
@@ -34,86 +34,81 @@
 </script>
 
 {#if cleanThinkingText || streaming}
-  <div class="animate-fade-in w-full my-2">
+  <div class="w-full my-2 animate-linear-slide">
     {#if expanded}
-      <!-- Expanded Drawer (Pure Monochrome & Spherical) -->
-      <div
-        class="rounded-2xl border border-white/10 bg-[#07090e] overflow-hidden shadow-xl transition-all duration-300"
-        style="border-left: 2px solid #ffffff;"
-      >
+      <!-- Expanded Drawer (Linear Card Style) -->
+      <div class="linear-card rounded-xl overflow-hidden border border-[var(--line)] transition-all duration-150">
         <!-- Header -->
         <button
+          type="button"
           onclick={() => (expanded = false)}
-          class="w-full flex items-center justify-between px-4 py-3 bg-[#0a0d14] hover:bg-white/[0.04] transition-colors cursor-pointer"
+          class="w-full flex items-center justify-between px-3.5 py-2 bg-[var(--surface)] hover:bg-[var(--surface-hover)] border-b border-[var(--line-2)] transition-colors cursor-pointer select-none"
         >
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-2.5">
             {#if streaming}
-              <!-- Oscillating silver pulse -->
-              <div class="flex items-center gap-[3px] h-4 px-1" aria-label="Thinking">
-                {#each [0, 1, 2, 3, 4, 5, 6, 7] as i}
+              <div class="flex items-center gap-[2.5px] h-3 px-0.5" aria-label="Thinking">
+                {#each [0, 1, 2, 3, 4, 5] as i}
                   <span
-                    class="quantum-bar bg-white rounded-full"
-                    style="animation-delay: {i * 0.1}s;"
+                    class="think-bar bg-[var(--accent)] rounded-full"
+                    style="animation-delay: {i * 0.09}s;"
                   ></span>
                 {/each}
               </div>
             {:else}
-              <span class="w-2 h-2 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.7)]"></span>
+              <span class="w-1.5 h-1.5 rounded-full bg-[var(--text-3)]"></span>
             {/if}
 
-            <span class="text-xs font-semibold text-white tracking-tight">
+            <span class="text-[11.5px] font-mono font-medium text-[var(--text)] tracking-tight">
               {streaming
-                ? "Reasoning step-by-step…"
+                ? "Deriving reasoning steps…"
                 : `Thought Process (${stepCount} steps)`}
             </span>
           </div>
 
-          <div class="flex items-center gap-2">
-            <span class="text-[10px] text-neutral-400 ml-1 flex items-center gap-0.5">
-              <span>Hide</span>
-              <span class="text-[9px]">▴</span>
-            </span>
-          </div>
+          <span class="text-[10px] font-mono text-[var(--text-3)] flex items-center gap-1">
+            <span>Collapse</span>
+            <span>▴</span>
+          </span>
         </button>
 
         <!-- Content -->
-        <div class="px-4 py-3.5 text-xs text-neutral-300 leading-relaxed whitespace-pre-wrap break-words max-h-56 overflow-y-auto">
-          {cleanThinkingText || "Analyzing fundamental equations and physical constraints…"}{#if streaming}<span class="animate-pulse text-white ml-0.5">▋</span>{/if}
+        <div class="px-4 py-3 text-[12px] font-mono text-[var(--text-2)] leading-relaxed whitespace-pre-wrap break-words max-h-52 overflow-y-auto bg-[var(--surface-card)]">
+          {cleanThinkingText || "Analyzing fundamental equations and physical constraints…"}{#if streaming}<span class="animate-pulse text-[var(--accent)] ml-0.5">▋</span>{/if}
         </div>
       </div>
     {:else}
-      <!-- Collapsed Spherical Pill -->
+      <!-- Collapsed Linear Pill -->
       <button
+        type="button"
         onclick={() => (expanded = true)}
-        class="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.04] border border-white/10 hover:border-white/25 text-xs text-neutral-300 hover:text-white transition-all shadow-sm cursor-pointer"
+        class="linear-btn inline-flex items-center gap-2 px-3 py-1 text-[11px] font-mono shadow-xs"
       >
-        <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
-        <span class="font-medium text-white">
+        <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent)]"></span>
+        <span class="text-[var(--text)] font-medium">
           Thought Process ({stepCount} steps)
         </span>
-        <span class="text-[10px] text-neutral-400 ml-1">▾</span>
+        <span class="text-[9.5px] text-[var(--text-3)]">▾</span>
       </button>
     {/if}
   </div>
 {/if}
 
 <style>
-  @keyframes quantumWave {
+  @keyframes thinkWave {
     0%, 100% {
-      height: 4px;
-      opacity: 0.35;
+      height: 3px;
+      opacity: 0.3;
       transform: scaleY(1);
     }
     50% {
-      height: 14px;
+      height: 11px;
       opacity: 1;
-      transform: scaleY(1.15);
-      box-shadow: 0 0 6px rgba(255, 255, 255, 0.7);
+      transform: scaleY(1.1);
     }
   }
-  .quantum-bar {
-    width: 2.5px;
-    min-height: 4px;
-    animation: quantumWave 1.0s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  .think-bar {
+    width: 2px;
+    min-height: 3px;
+    animation: thinkWave 0.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
   }
 </style>
