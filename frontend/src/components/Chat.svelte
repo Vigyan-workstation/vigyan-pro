@@ -185,38 +185,6 @@
       msg.artifact = artifact;
       msg.receiptStatus = receiptStatus;
       chatStore.save();
-
-      artifactStore.setDockedCard({
-        id: `dock-${artId}`,
-        type: "artifact",
-        title: `Artifact #${artId} Ready`,
-        badge: "KaTeX + CAS",
-        description: title,
-        actions: [
-          {
-            label: "Open Canvas",
-            primary: true,
-            onClick: () => artifactStore.openArtifact(artifact),
-          },
-          ...(hasSignedReceipt
-            ? [
-                {
-                  label: "Download Receipt",
-                  onClick: () => {
-                    try {
-                      const blob = new Blob([JSON.stringify(receipt, null, 2)], { type: "application/json" });
-                      const a = document.createElement("a");
-                      a.href = URL.createObjectURL(blob);
-                      a.download = `${receipt.id?.replace("sha256:", "") || "derivation"}.receipt.json`;
-                      a.click();
-                      URL.revokeObjectURL(a.href);
-                    } catch {}
-                  },
-                },
-              ]
-            : []),
-        ],
-      });
     }
   }
 

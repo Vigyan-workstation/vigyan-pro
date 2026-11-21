@@ -121,10 +121,10 @@ class TestHybridComputeAndNeuroSymbolicStudio(unittest.TestCase):
         self.assertFalse(empty_res["sympy_verified"])
         self.assertEqual(empty_res["axioms"], [])
 
-        # Semiconductor + Physics axiom retrieval
+        # Pure CAS AST without hallucinated axioms
         semi_res = launch_desktop.enrich_stem_query("/semiconductor MOSFET band bending and Schrodinger wave")
-        self.assertGreaterEqual(len(semi_res["axioms"]), 1)
-        self.assertIn("KùzuDB", semi_res["enriched_system_suffix"])
+        self.assertEqual(len(semi_res["axioms"]), 0)
+        self.assertNotIn("KùzuDB", semi_res["enriched_system_suffix"])
 
         # Algebraic equation SymPy verification
         alg_res = launch_desktop.enrich_stem_query("Solve x^2 - 5*x + 6 = 0")

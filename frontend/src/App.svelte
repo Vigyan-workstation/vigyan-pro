@@ -26,6 +26,23 @@
   // Licence acceptance (blocking first-run modal)
   let licenceAccepted = $state(true);
 
+  // Theme state: "dark" (Pitch-Black Obsidian) | "light" (Academic Paper)
+  let theme = $state<"dark" | "light">((typeof window !== "undefined" && (localStorage.getItem("vigyan_theme") as "dark" | "light")) || "dark");
+
+  function toggleTheme() {
+    theme = theme === "dark" ? "light" : "dark";
+    if (typeof window !== "undefined") {
+      localStorage.setItem("vigyan_theme", theme);
+      document.documentElement.setAttribute("data-theme", theme);
+    }
+  }
+
+  $effect(() => {
+    if (typeof window !== "undefined") {
+      document.documentElement.setAttribute("data-theme", theme);
+    }
+  });
+
   // Session rail state
   let sessionId = $state<string>(Math.random().toString(36).slice(2, 12));
 
@@ -266,12 +283,12 @@
 </script>
 
 <div
-  class="h-screen w-screen bg-[var(--bg)] text-[#f3f4f6] overflow-hidden font-sans"
+  class="h-screen w-screen bg-[var(--bg)] text-[var(--text)] overflow-hidden font-sans"
   style="display: grid; grid-template-rows: 44px 1fr; grid-template-columns: 220px minmax(0, 1fr){activeReceipt ? ' 264px' : ''};"
 >
 
   <!-- Titlebar: 44px top-bar spanning the full grid width -->
-  <header class="h-11 flex items-center justify-between px-4 border-b border-[var(--guide-color)] bg-[#020408]/90 backdrop-blur-md z-30 select-none" style="grid-column: 1 / -1;">
+  <header class="h-11 flex items-center justify-between px-4 border-b border-[var(--line)] bg-[var(--surface)] backdrop-blur-md z-30 select-none" style="grid-column: 1 / -1;">
 
     <!-- Left: Refined Brand Identity -->
     <div class="flex items-center gap-2.5">
@@ -280,13 +297,13 @@
           <polygon points="50,90 20,20 38,20 50,65 62,20 80,20" />
         </svg>
       </div>
-      <span class="text-[13px] font-semibold tracking-tight text-white">Vigyan Pro</span>
+      <span class="text-[13px] font-semibold tracking-tight text-[var(--text)]">Vigyan Pro</span>
       <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/[0.04] border border-white/10 text-emerald-400">v5.0.8</span>
     </div>
 
     <!-- Center: 3-Model Segmented Switcher & Live Engine Status -->
     <div class="hidden sm:flex items-center gap-2.5">
-      <nav class="flex items-center p-0.5 rounded-full bg-white/[0.04] border border-white/[0.08]" aria-label="Sovereign model switcher">
+      <nav class="flex items-center p-0.5 rounded-full bg-[var(--surface)] border border-[var(--line)]" aria-label="Sovereign model switcher">
         {#each [
           { id: "4b", label: "4B Daily", fname: "gemma-4-e4b-qat-q4-0.gguf" },
           { id: "7b", label: "7B Production", fname: "vigyan-7b-quad-master-q4_k_m.gguf" },
@@ -296,8 +313,8 @@
           <button
             onclick={() => handleSegmentClick(seg.fname)}
             class="px-2.5 py-0.5 rounded-full text-[11px] font-mono transition-all cursor-pointer {isActive
-              ? 'bg-white/15 text-white font-medium shadow-sm'
-              : 'text-neutral-400 hover:text-white hover:bg-white/[0.05]'}"
+              ? 'bg-[var(--accent)]/15 text-[var(--accent)] font-medium shadow-sm'
+              : 'text-[var(--text-3)] hover:text-[var(--text)] hover:bg-white/[0.05]'}"
             title="Switch to {seg.label} (Click to activate or download)"
           >
             {seg.label}
@@ -316,7 +333,7 @@
         </button>
       {:else}
         <div
-          class="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono text-neutral-500"
+          class="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono text-[var(--text-3)]"
           title="RAM: {ramUsedGb}G / {ramTotalGb}G ({ramPercent}%)"
         >
           <span
@@ -332,17 +349,27 @@
       {#if chatStore.messages.length > 0}
         <button
           onclick={newChat}
-          class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono text-[#9ca3af] hover:text-white hover:bg-white/[0.05] transition-all cursor-pointer border border-transparent"
+          class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono text-[var(--text-2)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-all cursor-pointer border border-transparent"
           title="Start fresh conversation (Cmd+N)"
         >
           <span>+ New</span>
         </button>
       {/if}
 
+      <!-- Theme Switcher (☀️ Light / 🌙 Dark) -->
+      <button
+        type="button"
+        onclick={toggleTheme}
+        class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-mono text-[var(--text-2)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-all cursor-pointer border border-[var(--line)]"
+        title="Switch theme ({theme === 'dark' ? 'Light mode' : 'Dark mode'})"
+      >
+        <span>{theme === "dark" ? "☀️ Light" : "🌙 Dark"}</span>
+      </button>
+
       <!-- Direct Models Drawer Button -->
       <button
         onclick={() => (modelsOpen = !modelsOpen)}
-        class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono text-[#9ca3af] hover:text-white hover:bg-white/[0.05] transition-all cursor-pointer border border-transparent"
+        class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono text-[var(--text-2)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-all cursor-pointer border border-transparent"
         title="Intelligence Models (Cmd+Shift+M or Cmd+O)"
       >
         <svg class="w-3.5 h-3.5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -352,13 +379,13 @@
         </svg>
         <span class="hidden md:inline">Models</span>
         {#if installedCount > 0}
-          <span class="text-[9px] px-1 rounded-full bg-white/10 text-neutral-300 font-mono">{installedCount}</span>
+          <span class="text-[9px] px-1 rounded-full bg-white/10 text-[var(--text-2)] font-mono">{installedCount}</span>
         {/if}
       </button>
 
       <button
         onclick={() => (settingsOpen = !settingsOpen)}
-        class="w-7 h-7 flex items-center justify-center rounded-lg text-[#9ca3af] hover:text-white hover:bg-white/[0.05] transition-all cursor-pointer"
+        class="w-7 h-7 flex items-center justify-center rounded-lg text-[var(--text-2)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-all cursor-pointer"
         aria-label="Preferences"
         title="Preferences (Cmd+,)"
       >

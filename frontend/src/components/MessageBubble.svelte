@@ -178,8 +178,8 @@
     class="
       max-w-[90%] leading-relaxed break-words relative
       {isUser
-        ? 'bg-[#0e121a] border border-white/[0.08] text-[#f3f4f6] px-4 py-3 rounded-2xl rounded-tr-sm font-normal shadow-sm'
-        : 'bg-[#030508] border border-white/[0.05] text-[#e2e8f0] px-5 py-4 rounded-xl shadow-sm w-full'}
+        ? 'bg-[var(--surface-bubble-user)] border border-[var(--line)] text-[var(--text)] px-4 py-3 rounded-2xl rounded-tr-sm font-normal shadow-sm'
+        : 'bg-[var(--surface-bubble)] border border-[var(--line)] text-[var(--text)] px-5 py-4 rounded-xl shadow-sm w-full'}
     "
   >
     {#if isUser}
@@ -269,55 +269,31 @@
         <div class="prose-vigyan text-[14px] select-text">{@html rendered}{#if streaming}<span class="animate-blink text-white ml-1 drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]">▋</span>{/if}</div>
       {/if}
 
-      <!-- CAS Verification Badge & Quick Export Actions -->
+      <!-- CAS Verification Badge -->
       {#if !isUser && receiptStatus}
-        <div class="mt-2.5 flex items-center flex-wrap gap-2">
+        <div class="mt-2.5 flex items-center gap-2">
           <ReceiptBadge
             status={receiptStatus}
             onClick={() => receiptMeta && onReceiptClick?.(receiptMeta)}
           />
-          {#if receiptMeta}
-            <button
-              type="button"
-              onclick={handleDownloadPdf}
-              disabled={downloadingPdf}
-              title="Export derivation receipt as a watermarked PDF (https://experimentlab.in)"
-              class="px-2 py-0.5 rounded text-[10px] font-mono bg-[#38bdf8]/10 hover:bg-[#38bdf8]/20 text-[#38bdf8] border border-[#38bdf8]/25 transition-all cursor-pointer flex items-center gap-1 disabled:opacity-40"
-            >
-              {#if downloadingPdf}
-                <span class="inline-block w-2.5 h-2.5 border-2 border-[#38bdf8] border-t-transparent rounded-full animate-spin"></span>
-                <span>Exporting…</span>
-              {:else}
-                <span>📄 PDF</span>
-              {/if}
-            </button>
-            <button
-              type="button"
-              onclick={handleDownloadJson}
-              title="Download signed derivation receipt JSON (.rcpt.json)"
-              class="px-2 py-0.5 rounded text-[10px] font-mono bg-white/[0.04] hover:bg-white/[0.1] text-[var(--text-2)] hover:text-white border border-white/[0.08] transition-all cursor-pointer"
-            >
-              📥 JSON
-            </button>
-          {/if}
         </div>
       {/if}
     {/if}
 
-    <!-- Discreet Hover Micro-Toolbar for Context Actions -->
+    <!-- Single Unified Action Micro-Dock (Hover) -->
     {#if !streaming && id}
       <div
         class="
           opacity-0 group-hover:opacity-100 transition-opacity duration-150
-          flex items-center gap-1.5 mt-2.5 pt-2 border-t border-white/[0.06] text-[11px] text-[#9ca3af]
+          flex items-center gap-1.5 mt-2.5 pt-2 border-t border-[var(--line-2)] text-[11px] text-[var(--text-3)]
           {isUser ? 'justify-end' : 'justify-start'}
         "
       >
         <button
           type="button"
           onclick={handleCopy}
-          title="Copy content"
-          class="px-2 py-0.5 rounded bg-white/[0.04] hover:bg-white/[0.1] hover:text-white border border-white/[0.08] transition-colors cursor-pointer"
+          title="Copy response text"
+          class="px-2 py-0.5 rounded bg-[var(--surface)] hover:text-[var(--text)] border border-[var(--line)] transition-colors cursor-pointer"
         >
           {copied ? "Copied" : "Copy"}
         </button>
@@ -326,7 +302,7 @@
             type="button"
             onclick={handleCopyLatex}
             title="Copy mathematical LaTeX equations to clipboard"
-            class="px-2 py-0.5 rounded bg-white/[0.04] hover:bg-[#10b981]/20 hover:text-[#10b981] hover:border-[#10b981]/30 border border-white/[0.08] transition-colors cursor-pointer text-[10px] font-mono"
+            class="px-2 py-0.5 rounded bg-[var(--surface)] hover:bg-[#10b981]/15 hover:text-[#10b981] hover:border-[#10b981]/30 border border-[var(--line)] transition-colors cursor-pointer text-[10px] font-mono"
           >
             {copiedLatex ? "LaTeX Copied" : "Copy LaTeX"}
           </button>
@@ -336,8 +312,8 @@
             type="button"
             onclick={handleDownloadPdf}
             disabled={downloadingPdf}
-            title="Download watermarked receipt PDF"
-            class="px-2 py-0.5 rounded bg-[#38bdf8]/10 hover:bg-[#38bdf8]/20 text-[#38bdf8] hover:border-[#38bdf8]/40 border border-[#38bdf8]/20 transition-colors cursor-pointer text-[10px] font-mono flex items-center gap-1 disabled:opacity-40"
+            title="Export derivation receipt as a watermarked PDF (https://experimentlab.in)"
+            class="px-2 py-0.5 rounded bg-[#38bdf8]/10 hover:bg-[#38bdf8]/20 text-[#38bdf8] hover:border-[#38bdf8]/40 border border-[#38bdf8]/25 transition-colors cursor-pointer text-[10px] font-mono flex items-center gap-1 disabled:opacity-40"
           >
             {#if downloadingPdf}
               <span class="inline-block w-2 h-2 border border-[#38bdf8] border-t-transparent rounded-full animate-spin"></span>
@@ -348,20 +324,10 @@
           <button
             type="button"
             onclick={handleDownloadJson}
-            title="Download signed receipt JSON (.rcpt.json)"
-            class="px-2 py-0.5 rounded bg-white/[0.04] hover:bg-white/[0.1] hover:text-white border border-white/[0.08] transition-colors cursor-pointer text-[10px] font-mono"
+            title="Download signed derivation receipt JSON (.rcpt.json)"
+            class="px-2 py-0.5 rounded bg-[var(--surface)] hover:text-[var(--text)] border border-[var(--line)] transition-colors cursor-pointer text-[10px] font-mono"
           >
             📥 JSON
-          </button>
-        {/if}
-        {#if canTrimPrior && onTrimPrior}
-          <button
-            type="button"
-            onclick={() => onTrimPrior?.(id)}
-            title="Trim prior conversation turns before this point"
-            class="px-2 py-0.5 rounded bg-white/[0.04] hover:bg-amber-500/20 hover:text-amber-300 hover:border-amber-500/30 border border-white/[0.08] transition-colors cursor-pointer"
-          >
-            Trim Prior
           </button>
         {/if}
         {#if onDelete}
@@ -369,7 +335,7 @@
             type="button"
             onclick={() => onDelete?.(id)}
             title="Delete this message from context"
-            class="px-2 py-0.5 rounded bg-white/[0.04] hover:bg-red-500/20 hover:text-red-300 hover:border-red-500/30 border border-white/[0.08] transition-colors cursor-pointer"
+            class="px-2 py-0.5 rounded bg-[var(--surface)] hover:bg-red-500/15 hover:text-red-400 hover:border-red-500/30 border border-[var(--line)] transition-colors cursor-pointer"
           >
             Delete
           </button>

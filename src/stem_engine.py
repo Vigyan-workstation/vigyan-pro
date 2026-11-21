@@ -231,107 +231,11 @@ try:
     _SYMPY_ENGINE = _FallbackSymPyEngine()
 except Exception:
     _SYMPY_ENGINE = None
-# Curated deterministic GraphRAG knowledge base (always available even if KùzuDB is locked)
-CURATED_GRAPH_AXIOMS = [
-    {
-        "keywords": ["ohm", "resistor", "voltage", "current", "resistance"],
-        "law": "Ohm's Law & Joule Heating",
-        "domain": "Circuits",
-        "equation": "V = I \\cdot R, \\quad P = I^2 R = \\frac{V^2}{R}",
-        "axiom": "Potential difference across an ideal conductor is proportional to current; microscopic form J = sigma E.",
-    },
-    {
-        "keywords": ["rc", "cutoff", "filter", "sallen", "capacitor", "time constant"],
-        "law": "RC Filter & Cutoff Frequency",
-        "domain": "Signal Processing",
-        "equation": "\\tau = R C, \\quad f_c = \\frac{1}{2\\pi R C}, \\quad H(s) = \\frac{1}{1 + s R C}",
-        "axiom": "3dB corner frequency where output power drops by 50% (-3 dB) with -45 deg phase shift.",
-    },
-    {
-        "keywords": ["rlc", "resonance", "resonant", "tank", "inductor", "q factor"],
-        "law": "RLC Resonance & Quality Factor",
-        "domain": "RF & Circuits",
-        "equation": "f_0 = \\frac{1}{2\\pi\\sqrt{LC}}, \\quad Q = \\frac{1}{R}\\sqrt{\\frac{L}{C}}",
-        "axiom": "At resonance X_L = X_C, reactive impedance cancels and energy oscillates between magnetic (L) and electric (C) fields.",
-    },
-    {
-        "keywords": ["555", "astable", "timer", "oscillator", "pwm", "duty"],
-        "law": "NE555 Astable Multivibrator Timing",
-        "domain": "Analog ICs",
-        "equation": "f = \\frac{1.44}{(R_A + 2 R_B) C}, \\quad D = \\frac{R_A + R_B}{R_A + 2 R_B}",
-        "axiom": "Capacitor charges between 1/3 Vcc and 2/3 Vcc comparator thresholds via RA+RB and discharges through RB.",
-    },
-    {
-        "keywords": ["mosfet", "saturation", "finfet", "gaa", "transistor", "vgs", "vds", "dibl", "subthreshold"],
-        "law": "MOSFET Saturation & Subthreshold Conduction",
-        "domain": "Semiconductor VLSI",
-        "equation": "I_D = \\frac{1}{2}\\mu_n C_{ox}\\frac{W}{L}(V_{GS}-V_{th})^2(1+\\lambda V_{DS}), \\quad SS = \\ln(10)\\frac{k_B T}{q}\\left(1+\\frac{C_d}{C_{ox}}\\right)",
-        "axiom": "Pinch-off saturation occurs for Vds >= Vgs - Vth; room-temperature thermionic subthreshold limit is 60 mV/decade.",
-    },
-    {
-        "keywords": ["bandgap", "silicon", "gaas", "gan", "pn", "junction", "depletion", "diode", "shockley"],
-        "law": "PN Junction Depletion & Shockley Diode Law",
-        "domain": "Solid-State Physics",
-        "equation": "I = I_s\\left(e^{\\frac{qV}{n k_B T}} - 1\\right), \\quad V_{bi} = \\frac{k_B T}{q}\\ln\\left(\\frac{N_A N_D}{n_i^2}\\right)",
-        "axiom": "Si Eg = 1.12 eV (indirect), GaAs Eg = 1.42 eV (direct), GaN Eg = 3.40 eV (wide bandgap).",
-    },
-    {
-        "keywords": ["orbit", "kepler", "satellite", "vis-viva", "gravity", "escape"],
-        "law": "Vis-Viva & Kepler's Third Law",
-        "domain": "Astrodynamics",
-        "equation": "v^2 = GM\\left(\\frac{2}{r} - \\frac{1}{a}\\right), \\quad T^2 = \\frac{4\\pi^2}{GM}a^3",
-        "axiom": "Conservation of specific orbital energy E = -GM/(2a) and angular momentum h = r x v.",
-    },
-    {
-        "keywords": ["rocket", "tsiolkovsky", "propulsion", "impulse", "delta-v"],
-        "law": "Tsiolkovsky Rocket Equation",
-        "domain": "Aerospace",
-        "equation": "\\Delta v = I_{sp} g_0 \\ln\\left(\\frac{m_0}{m_f}\\right), \\quad g_0 = 9.80665\\text{ m/s}^2",
-        "axiom": "Momentum conservation for variable-mass reaction propulsion vehicles.",
-    },
-    {
-        "keywords": ["quantum", "schrodinger", "tunneling", "wavefunction", "harmonic", "planck"],
-        "law": "Time-Independent Schrödinger Equation & Tunneling",
-        "domain": "Quantum Mechanics",
-        "equation": "-\\frac{\\hbar^2}{2m}\\nabla^2\\psi + V(\\mathbf{r})\\psi = E\\psi, \\quad E_n = \\left(n + \\frac{1}{2}\\right)\\hbar\\omega",
-        "axiom": "Wavefunction transmission through a finite barrier decays exponentially with barrier width and root height.",
-    },
-    {
-        "keywords": ["fcc", "bcc", "hcp", "perovskite", "crystal", "miller", "bragg", "xrd", "eutectic", "lattice"],
-        "law": "Bragg's Law & Crystallographic Packing",
-        "domain": "Materials Science",
-        "equation": "n\\lambda = 2 d_{hkl}\\sin\\theta, \\quad d_{hkl} = \\frac{a}{\\sqrt{h^2+k^2+l^2}}, \\quad \\text{APF}_{\\text{FCC}} = 0.74",
-        "axiom": "FCC (Cu, Al, Au) has APF=0.74 and CN=12; BCC (Fe, W) has APF=0.68 and CN=8; Pb-Sn eutectic is at 183 C, 61.9 wt% Sn.",
-    },
-    {
-        "keywords": ["dna", "helix", "protein", "membrane", "atp", "enzyme", "michaelis", "ion channel", "nernst"],
-        "law": "Nernst Potential & Michaelis-Menten Kinetics",
-        "domain": "Molecular Biology",
-        "equation": "E_{\\text{ion}} = \\frac{RT}{zF}\\ln\\frac{[\\text{Ion}]_{\\text{out}}}{[\\text{Ion}]_{\\text{in}}}, \\quad v = \\frac{V_{\\max}[S]}{K_m + [S]}",
-        "axiom": "B-DNA has 10.5 bp/turn and 3.4 nm pitch; A=T forms 2 H-bonds and G=C forms 3 H-bonds.",
-    },
-    {
-        "keywords": ["saddle", "paraboloid", "gaussian", "curvature", "hessian", "curl", "divergence", "taylor", "stokes"],
-        "law": "Gaussian Curvature, Vector Curl & Taylor Expansion",
-        "domain": "Differential Geometry & Calculus",
-        "equation": "K = \\frac{f_{xx}f_{yy} - f_{xy}^2}{(1 + f_x^2 + f_y^2)^2}, \\quad \\oint_{\\partial\\Sigma}\\mathbf{F}\\cdot d\\mathbf{r} = \\iint_{\\Sigma}(\\nabla\\times\\mathbf{F})\\cdot d\\mathbf{S}",
-        "axiom": "Hyperbolic paraboloid z = x^2/a^2 - y^2/b^2 has negative Gaussian curvature K < 0 everywhere.",
-    },
-    {
-        "keywords": ["ecg", "stemi", "sepsis", "embolism", "troponin", "lactate", "medical", "vitals", "cardiac"],
-        "law": "Hemodynamic Oxygen Delivery & Mean Arterial Pressure",
-        "domain": "Clinical Medicine",
-        "equation": "\\text{MAP} = \\text{DBP} + \\frac{1}{3}(\\text{SBP} - \\text{DBP}), \\quad DO_2 = CO \\times (1.34 \\cdot \\text{Hb} \\cdot S_aO_2 + 0.003 P_aO_2)",
-        "axiom": "STEMI exhibits ST-segment elevation in contiguous leads with elevated hs-cTnI; Septic Shock requires MAP >= 65 mmHg.",
-    },
-    {
-        "keywords": ["gear", "propeller", "heatsink", "truss", "stress", "torsion", "beam"],
-        "law": "Epicyclic Gear Ratio & Fin Heat Transfer",
-        "domain": "Mechanical Engineering",
-        "equation": "i = 1 + \\frac{Z_{\\text{ring}}}{Z_{\\text{sun}}}, \\quad q_{\\text{fin}} = \\sqrt{hPkA_c}(T_b - T_\\infty)\\tanh(mL)",
-        "axiom": "Planetary gear train distributes torque across planet pinions; microchannel fins maximize convective surface area.",
-    },
-]
+
+# Pure deterministic SymPy CAS AST (KùzuDB & heuristic axioms purged)
+CURATED_GRAPH_AXIOMS: List[Dict[str, Any]] = []
+
+
 def _extract_math_expression(query: str) -> Optional[str]:
     """Extract a SymPy-evaluable expression from natural language STEM prompts."""
     q = query.strip()
@@ -492,11 +396,9 @@ def enrich_stem_query(query: str) -> Dict[str, Any]:
     """
     Deterministic Neuro-Symbolic Enrichment:
     1. Evaluates exact symbolic/numerical math via SymPy AST Engine.
-    2. Retrieves multi-hop physical laws, constants, and equations via KùzuDB + Curated STEM Graph.
-    3. Returns structured badges and grounding context for the LLM or UI.
+    2. Returns deterministic CAS grounding context without heuristic axiom pollution.
     """
     q = (query or "").strip()
-    q_lower = q.lower()
 
     sympy_res = None
     if _SYMPY_ENGINE is not None:
@@ -507,66 +409,16 @@ def enrich_stem_query(query: str) -> Dict[str, Any]:
                 eval_out["expression"] = expr
                 sympy_res = eval_out
 
-    matched_axioms = []
-    seen_laws = set()
-
-    # Check Curated GraphRAG Knowledge Base (0.1ms, lock-free)
-    for item in CURATED_GRAPH_AXIOMS:
-        if any(kw in q_lower for kw in item["keywords"]):
-            if item["law"] not in seen_laws:
-                seen_laws.add(item["law"])
-                matched_axioms.append({
-                    "law": item["law"],
-                    "topic": item["law"],
-                    "domain": item["domain"],
-                    "equation": item["equation"],
-                    "axiom": item["axiom"],
-                })
-
-    # Also query KùzuDB if available and not locked
-    global _STEM_GRAPH
-    if len(matched_axioms) < 3 and q:
-        try:
-            if _STEM_GRAPH is None:
-                from knowledge_graph.kuzu_stem_graph import VigyanSTEMGraph
-                _STEM_GRAPH = VigyanSTEMGraph()
-            if _STEM_GRAPH is not None:
-                words = [w for w in re.findall(r"\b[A-Za-z0-9_-]{3,}\b", q) if w.lower() not in {"what", "the", "and", "for", "with", "how", "derive", "explain", "plot", "simulate"}]
-                ctx_str = _STEM_GRAPH.query_multihop_context(words[:6])
-                if ctx_str:
-                    for block in ctx_str.split("- [Graph "):
-                        if not block.strip() or block.startswith("###"):
-                            continue
-                        first_line = block.splitlines()[0].strip()
-                        law_title = first_line.split("]:", 1)[-1].strip()
-                        if law_title and law_title not in seen_laws:
-                            seen_laws.add(law_title)
-                            eq_match = re.search(r"Equation:\s*(.+)", block)
-                            ax_match = re.search(r"(?:Axiom|Definition|Properties):\s*(.+)", block)
-                            matched_axioms.append({
-                                "law": law_title,
-                                "topic": law_title,
-                                "domain": "KùzuDB GraphRAG",
-                                "equation": eq_match.group(1).strip() if eq_match else "",
-                                "axiom": ax_match.group(1).strip() if ax_match else block.replace("\n", " ")[:140],
-                            })
-        except Exception:
-            pass
-
     prompt_injection = ""
-    if sympy_res or matched_axioms:
-        parts = ["[NEURO-SYMBOLIC VERIFIED GROUNDING • KùzuDB GraphRAG + SymPy AST]"]
-        if sympy_res:
-            res_str = sympy_res.get('result')
-            div_note = sympy_res.get('divergence_note')
-            note_str = f" [{div_note}]" if div_note else ""
-            parts.append(
-                f"• SymPy AST Exact Evaluation: `{sympy_res.get('expression')}` = `{res_str}`{note_str} "
-                f"(LaTeX: $${sympy_res.get('latex')}$$, Approx: {sympy_res.get('numeric_approx')})"
-            )
-        for ax in matched_axioms[:3]:
-            parts.append(f"• [{ax['domain']}] {ax['law']}: $${ax['equation']}$$ — {ax['axiom']}")
-        prompt_injection = "\n".join(parts)
+    if sympy_res:
+        res_str = sympy_res.get('result')
+        div_note = sympy_res.get('divergence_note')
+        note_str = f" [{div_note}]" if div_note else ""
+        prompt_injection = (
+            "[DETERMINISTIC MATHEMATICAL GROUNDING • SymPy CAS AST]\n"
+            f"• Verified Exact Evaluation: `{sympy_res.get('expression')}` = `{res_str}`{note_str} "
+            f"(LaTeX: $${sympy_res.get('latex')}$$, Numeric: {sympy_res.get('numeric_approx')})"
+        )
 
     telemetry = get_system_telemetry()
     sympy_str = f"{sympy_res.get('expression')} = {sympy_res.get('result')}" if sympy_res else ""
@@ -575,8 +427,8 @@ def enrich_stem_query(query: str) -> Dict[str, Any]:
         "sympy": sympy_res,
         "sympy_verified": bool(sympy_res and sympy_res.get("success")),
         "sympy_result": sympy_str,
-        "graph_axioms": matched_axioms[:4],
-        "axioms": matched_axioms[:4],
+        "graph_axioms": [],
+        "axioms": [],
         "lancedb_context": "",
         "prompt_injection": prompt_injection,
         "enriched_system_suffix": ("\n" + prompt_injection) if prompt_injection else "",

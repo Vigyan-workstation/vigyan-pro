@@ -20,34 +20,12 @@ import ingest_engine
 
 
 class TestSTEMToolkits(unittest.TestCase):
-    def test_in_memory_stem_axiomatic_retrieval(self):
-        # 1. RLC Resonance
-        rlc_res = launch_desktop.enrich_stem_query("What is the underdamped response of an RLC circuit?")
-        self.assertGreaterEqual(len(rlc_res["axioms"]), 1)
-        laws = [a["law"] for a in rlc_res["axioms"]]
-        self.assertTrue(any("RLC" in l for l in laws))
-        self.assertEqual(rlc_res["lancedb_context"], "")
-
-        # 2. Semiconductor PN junction / MOSFET
-        semi_res = launch_desktop.enrich_stem_query("MOSFET saturation pinch off and bandgap depletion")
-        self.assertGreaterEqual(len(semi_res["axioms"]), 1)
-        semi_laws = [a["law"] for a in semi_res["axioms"]]
-        self.assertTrue(any("MOSFET" in l or "PN Junction" in l for l in semi_laws))
-
-        # 3. Quantum Mechanics
-        qm_res = launch_desktop.enrich_stem_query("Schrodinger wave equation tunneling barrier")
-        self.assertGreaterEqual(len(qm_res["axioms"]), 1)
-        self.assertTrue(any("Schrödinger" in a["law"] or "Tunneling" in a["law"] for a in qm_res["axioms"]))
-
-        # 4. Materials Science
-        mat_res = launch_desktop.enrich_stem_query("Bragg's law crystal diffraction in FCC lattice")
-        self.assertGreaterEqual(len(mat_res["axioms"]), 1)
-        self.assertTrue(any("Bragg" in a["law"] for a in mat_res["axioms"]))
-
-        # 5. Aerospace Propulsion
-        aero_res = launch_desktop.enrich_stem_query("Tsiolkovsky rocket equation delta-v calculation")
-        self.assertGreaterEqual(len(aero_res["axioms"]), 1)
-        self.assertTrue(any("Tsiolkovsky" in a["law"] for a in aero_res["axioms"]))
+    def test_purged_graph_rag_zero_hallucinations(self):
+        """Verify that purged GraphRAG returns empty axioms and never hallucinates Ohm's Law on Newton's laws."""
+        res = launch_desktop.enrich_stem_query("derive step response for derivative of newtons second law of motion")
+        self.assertEqual(res["axioms"], [])
+        self.assertEqual(res["graph_axioms"], [])
+        self.assertNotIn("Ohm", res.get("prompt_injection", ""))
 
     def test_sympy_cas_symbolic_math_verification(self):
         # 1. Definite Integral

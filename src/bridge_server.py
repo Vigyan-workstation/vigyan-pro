@@ -130,7 +130,7 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
                 "agent": "Vigyan-Sovereign-Neuro-Symbolic-Bridge",
                 "llama_server": runtime.LLAMA_SUPERVISOR.is_healthy(),
                 "sympy": _SYMPY_ENGINE is not None,
-                "kuzudb": True,
+                "sympy_cas": True,
                 "ram_governor": {"active": True, "threshold_pct": 88.0},
                 "telemetry": tel,
             })
@@ -510,12 +510,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
             catalog_ctx_size = None
             try:
                 from llama_supervisor import get_available_memory_gb
-                catalog_entry = None
-                try:
-                    from model_store import MODELS_CATALOG
-                    catalog_entry = MODELS_CATALOG.get(filename)
-                except Exception:
-                    catalog_entry = None
+                catalog_entry = MODELS_CATALOG.get(filename) if filename in MODELS_CATALOG else None
                 model_sz_gb = os.path.getsize(target_path) / (1024 ** 3)
                 req_ram = float(catalog_entry.get("ram_required_gb")) if catalog_entry and catalog_entry.get("ram_required_gb") else model_sz_gb * 1.5
                 if catalog_entry and catalog_entry.get("ctx_size"):
@@ -775,9 +770,6 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                     "latex": s.get("latex"),
                     "numeric_approx": s.get("numeric_approx")
                 })
-            if enrichment.get("graph_axioms"):
-                cites = [f"[{a['domain']}: {a['law']}] {a['equation']}" for a in enrichment["graph_axioms"]]
-                _emit("memory", "<br>• " + "<br>• ".join(cites))
 
             sys_prompt = (
                 "You are Vigyan AI, a sovereign STEM, math, and physics intelligence system architected by Shreyansh Singh. "
@@ -1026,14 +1018,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                                 f"**Numerical Approximation:** `{s.get('numeric_approx')}`\n"
                             )
                             _emit("token", fallback)
-                        elif enrichment.get("graph_axioms"):
-                            ax = enrichment["graph_axioms"][0]
-                            fallback = (
-                                f"### {ax['law']} ({ax['domain']})\n\n"
-                                f"$$\\mathbf{{{ax['equation']}}}$$\n\n"
-                                f"{ax['axiom']}\n"
-                            )
-                            _emit("token", fallback)
+                            accumulated_text += fallback
                         else:
                             _emit("token", f"[Neuro-Symbolic Engine Initializing: {last_llama_exc or 'Inference server starting...'}]")
 
@@ -1051,14 +1036,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                         f"**Numerical Approximation:** `{s.get('numeric_approx')}`\n"
                     )
                     _emit("token", fallback)
-                elif enrichment.get("graph_axioms"):
-                    ax = enrichment["graph_axioms"][0]
-                    fallback = (
-                        f"### {ax['law']} ({ax['domain']})\n\n"
-                        f"$$\\mathbf{{{ax['equation']}}}$$\n\n"
-                        f"{ax['axiom']}\n"
-                    )
-                    _emit("token", fallback)
+                    accumulated_text += fallback
                 else:
                     _emit("token", f"[Neuro-Symbolic Notice: {exc}]")
 
@@ -1168,10 +1146,10 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                         "residual": "N/A"
                     })
             except Exception as rec_err:
-                logger.debug("Receipt generation skipped: %s", rec_err)
+                logger.exception("Receipt generation skipped: %s", rec_err)
                 _emit("receipt_ready", {
                     "status": "unverified",
-                    "cas_reason": "Receipt generation bypassed due to internal error",
+                    "cas_reason": f"Receipt generation skipped: {rec_err}",
                     "residual": "N/A"
                 })
 
