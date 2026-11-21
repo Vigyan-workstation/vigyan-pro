@@ -241,5 +241,17 @@ def test_receipt_api_endpoints():
         rcpt_json = json.loads(resp.read().decode("utf-8"))
         assert rcpt_json["id"] == sample_receipt["id"]
 
+    # Test GET /api/receipts/list
+    req_list = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/receipts/list",
+        headers={"X-Vigyan-Token": _SESSION_TOKEN}
+    )
+    with urllib.request.urlopen(req_list) as resp:
+        assert resp.status == 200
+        data = json.loads(resp.read().decode("utf-8"))
+        assert "receipts" in data
+        assert "count" in data
+        assert isinstance(data["receipts"], list)
+
 
 

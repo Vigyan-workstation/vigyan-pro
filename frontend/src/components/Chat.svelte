@@ -56,6 +56,8 @@
   let abortController: AbortController | null = null;
   let scrollEl: HTMLElement | null = null;
   let textareaEl: HTMLTextAreaElement | null = $state(null);
+  let isInputFocused = $state(false);
+  const isMac = typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform || "");
 
   onMount(() => {
     scrollToBottom();
@@ -332,46 +334,45 @@
   }
 </script>
 
-<div class="flex flex-col h-full bg-[var(--bg)] text-[var(--text)] {fontClass[fontSize]} relative">
+<div class="flex flex-col h-full bg-[#000000] text-[#f3f4f6] {fontClass[fontSize]} relative">
 
-  <!-- Centered Message Canvas (Linear 820px reading container) -->
+  <!-- Centered Message Canvas (768px reading container) -->
   <div
     bind:this={scrollEl}
     role="region"
     aria-label="Conversation stream"
-    class="flex-1 overflow-y-auto overscroll-contain px-4 py-5"
+    class="flex-1 overflow-y-auto overscroll-contain px-4 py-6"
     onscroll={onScrollEvent}
     onwheel={onUserWheel}
     ontouchstart={onUserTouchStart}
     ontouchmove={onUserTouchMove}
     style="scrollbar-width: none;"
   >
-    <div class="max-w-[820px] mx-auto w-full flex flex-col gap-3">
+    <div class="max-w-[880px] mx-auto w-full flex flex-col gap-3.5">
 
       {#if chatStore.messages.length === 0}
-        <!-- Linear Minimal Welcome Hero -->
-        <div class="flex flex-col items-center justify-center min-h-[50vh] text-center gap-5 animate-linear-slide select-none">
-          <div class="flex flex-col items-center gap-2.5">
-            <div class="w-10 h-10 rounded-xl bg-[var(--surface-card)] border border-[var(--line)] flex items-center justify-center shadow-sm">
-              <svg class="w-5 h-5 text-[var(--accent)]" viewBox="0 0 100 100" fill="currentColor">
+        <!-- Welcome Hero -->
+        <div class="flex flex-col items-center justify-center min-h-[52vh] text-center gap-6 animate-fade-up select-none">
+          <div class="flex flex-col items-center gap-3">
+            <div class="w-12 h-12 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center shadow-lg">
+              <svg class="w-7 h-7 text-[#ffffff]" viewBox="0 0 100 100" fill="currentColor">
                 <polygon points="50,90 20,20 38,20 50,65 62,20 80,20" />
               </svg>
             </div>
-            <h1 class="text-xl font-semibold text-[var(--text)] tracking-tight">Vigyan Workstation</h1>
-            <p class="text-[var(--text-2)] text-[13.5px] max-w-md leading-relaxed">
-              Deterministic computer algebra, offline code security inspection, and signed cryptographic receipts.
+            <h1 class="text-2xl font-bold text-white tracking-tight">Vigyan Pro</h1>
+            <p class="text-[#9ca3af] text-[14px] max-w-md leading-relaxed">
+              Sovereign scientific intelligence. Exact mathematical derivations, offline document analysis, and zero cloud footprint.
             </p>
           </div>
 
           <!-- Starter Chips -->
-          <div class="flex flex-wrap justify-center gap-2 mt-2">
+          <div class="flex flex-wrap justify-center gap-2.5 mt-1">
             {#each STARTERS as s}
               <button
-                type="button"
                 onclick={() => send(s.prompt)}
-                class="linear-btn flex items-center gap-2 px-3 py-1.5 text-xs text-[var(--text-2)] hover:text-[var(--text)]"
+                class="flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#08090d] border border-white/10 text-xs text-[#9ca3af] hover:text-white hover:border-white/25 transition-all shadow-sm cursor-pointer"
               >
-                <span class="text-[9.5px] font-mono px-1 py-0.5 rounded bg-[var(--surface-hover)] text-[var(--accent)] font-semibold">{s.badge}</span>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.08] text-[#10b981] font-semibold">{s.badge}</span>
                 <span>{s.label}</span>
               </button>
             {/each}
@@ -576,92 +577,95 @@
           </div>
         {/if}
 
-        <!-- Unified Linear Command Composer Box -->
-        <div class="linear-card w-full rounded-xl overflow-hidden focus-within:border-[var(--line-highlight)] focus-within:shadow-[0_0_0_1px_var(--line-highlight),inset_0_1px_0_0_rgba(255,255,255,0.06)] transition-all duration-150">
-          <textarea
-            bind:this={textareaEl}
-            bind:value={input}
-            oninput={autoResize}
-            onkeydown={handleKeydown}
-            placeholder="Ask for a derivation, evaluate calculus, or drop a file…"
-            rows={1}
-            disabled={isStreaming}
-            class="w-full px-3.5 pt-3 pb-1.5 bg-transparent text-[var(--text)] placeholder-[var(--text-3)] outline-none resize-none leading-relaxed disabled:opacity-50 max-h-36 overflow-y-auto text-[13.5px]"
-            style="scrollbar-width: none;"
-          ></textarea>
+        <!-- Linear-Grade Expandable Modal Command Bar -->
+        <div class="w-full bg-[var(--surface)] border border-[var(--line)] rounded-[var(--r)] shadow-xs focus-within:border-[var(--accent)]/50 focus-within:shadow-md transition-all modal-bar-expand">
+          <!-- Textarea Input Area -->
+          <div class="flex items-start gap-2.5 px-3.5 pt-2.5 pb-2">
+            <span class="text-[var(--accent)] font-mono text-[13px] font-bold select-none pt-0.5">&gt;</span>
+            <textarea
+              bind:this={textareaEl}
+              bind:value={input}
+              onfocus={() => (isInputFocused = true)}
+              onblur={() => (isInputFocused = Boolean(input.trim()))}
+              oninput={autoResize}
+              onkeydown={handleKeydown}
+              placeholder="Ask a scientific question, evaluate calculus, or type / for tools…"
+              rows={isInputFocused || input.trim() ? 2 : 1}
+              disabled={isStreaming}
+              class="flex-1 bg-transparent text-[var(--text)] placeholder-[var(--text-3)] outline-none resize-none leading-relaxed disabled:opacity-50 max-h-36 overflow-y-auto text-[13.5px] font-mono"
+              style="scrollbar-width: none;"
+            ></textarea>
 
-          <!-- Integrated Bottom Toolbar Row -->
-          <div class="px-2.5 py-1.5 border-t border-[var(--line-2)] flex items-center justify-between gap-2 bg-black/[0.02] dark:bg-white/[0.015] select-none">
-            <!-- STEM Action Pills -->
-            <div class="flex items-center gap-1 overflow-x-auto" style="scrollbar-width: none;">
+            {#if isStreaming}
+              <button
+                type="button"
+                onclick={stop}
+                class="flex-shrink-0 w-7 h-7 rounded-[4px] bg-white/10 hover:bg-white/20 text-[var(--text)] flex items-center justify-center transition-all cursor-pointer"
+                title="Halt derivation (Escape)"
+              >
+                <span class="w-2.5 h-2.5 bg-white rounded-xs block"></span>
+              </button>
+            {:else}
+              <button
+                type="button"
+                onclick={() => send(input)}
+                disabled={!input.trim()}
+                class="flex-shrink-0 w-7 h-7 rounded-[4px] bg-[var(--accent)] text-white flex items-center justify-center disabled:opacity-20 hover:opacity-90 active:scale-95 transition-all cursor-pointer font-bold shadow-xs"
+                title="Send derivation (Enter)"
+              >
+                <svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5 translate-y-[-0.5px]">
+                  <path fill-rule="evenodd" d="M10 17a.75.75 0 01-.75-.75V5.612L5.29 9.77a.75.75 0 01-1.08-1.04l5.25-5.5a.75.75 0 011.08 0l5.25 5.5a.75.75 0 11-1.08 1.04l-3.96-4.158V16.25A.75.75 0 0110 17z" clip-rule="evenodd"/>
+                </svg>
+              </button>
+            {/if}
+          </div>
+
+          <!-- Bottom Action Row: Tools + Keyboard Hints -->
+          <div class="flex items-center justify-between px-3 py-1.5 border-t border-[var(--line-2)] text-[10.5px] font-mono text-[var(--text-3)] select-none">
+            <div class="flex items-center gap-1.5 overflow-x-auto py-0.5" style="scrollbar-width: none;">
               {#each [
-                { label: "∫ Integral", snippet: "integrate " },
-                { label: "lim Limit", snippet: "limit as x approaches 0 of " },
-                { label: "d/dx Diff", snippet: "derivative of " },
-                { label: "📈 Plot", snippet: "plot " },
-                { label: "⚛ Physics", snippet: "derive step response for " },
-                { label: "⚗ Solve", snippet: "solve " }
+                { label: "∫ /int", snippet: "integrate " },
+                { label: "d/dx /diff", snippet: "derivative of " },
+                { label: "lim /lim", snippet: "limit as x approaches 0 of " },
+                { label: "⚗ /solve", snippet: "solve " },
+                { label: "📈 /plot", snippet: "plot " },
+                { label: "⚛ /physics", snippet: "derive step response for " }
               ] as tool}
                 <button
                   type="button"
                   onclick={() => {
                     input = tool.snippet + input;
+                    isInputFocused = true;
                     if (textareaEl) {
                       textareaEl.focus();
                       autoResize();
                     }
                   }}
-                  class="linear-btn px-2 py-0.5 text-[10.5px] whitespace-nowrap"
-                  title="Insert {tool.label} template"
+                  class="px-2 py-0.5 rounded-[4px] bg-white/[0.04] hover:bg-white/[0.08] hover:text-[var(--text)] border border-[var(--line-2)] transition-all cursor-pointer whitespace-nowrap active:scale-95"
+                  title="Insert {tool.label}"
                 >
                   {tool.label}
                 </button>
               {/each}
             </div>
 
-            <!-- Telemetry & Action Buttons -->
-            <div class="flex items-center gap-2 flex-shrink-0">
-              <div class="hidden sm:flex items-center gap-1.5 text-[10px] font-mono text-[var(--text-3)]">
-                <span class="w-1.5 h-1.5 rounded-full bg-[var(--ok)] animate-linear-dot"></span>
-                <span>SymPy 1.14</span>
-              </div>
-
-              <span class="hidden sm:inline-block linear-kbd text-[9.5px]">⌘↵</span>
-
-              {#if isStreaming}
-                <button
-                  type="button"
-                  onclick={stop}
-                  class="w-7 h-7 rounded-lg bg-[var(--surface-hover)] border border-[var(--line)] text-[var(--text)] hover:text-red-400 flex items-center justify-center transition-all cursor-pointer"
-                  title="Halt generation (Escape)"
-                >
-                  <span class="w-2.5 h-2.5 bg-red-400 rounded-xs block"></span>
-                </button>
-              {:else}
-                <button
-                  type="button"
-                  onclick={() => send(input)}
-                  disabled={!input.trim()}
-                  class="w-7 h-7 rounded-lg bg-[var(--text)] text-[var(--bg)] flex items-center justify-center disabled:opacity-30 hover:opacity-90 active:scale-95 transition-all font-bold cursor-pointer"
-                  title="Send (Enter)"
-                >
-                  <svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5">
-                    <path fill-rule="evenodd" d="M10 17a.75.75 0 01-.75-.75V5.612L5.29 9.77a.75.75 0 01-1.08-1.04l5.25-5.5a.75.75 0 011.08 0l5.25 5.5a.75.75 0 11-1.08 1.04l-3.96-4.158V16.25A.75.75 0 0110 17z" clip-rule="evenodd"/>
-                  </svg>
-                </button>
-              {/if}
+            <div class="flex items-center gap-2 flex-shrink-0 pl-2">
+              <span class="hidden sm:inline text-[10px] text-[var(--text-3)]">SymPy 1.14</span>
+              <span class="border border-[var(--line-2)] px-1 rounded text-[9.5px]">{isMac ? '⌘↵' : 'Ctrl+↵'}</span>
             </div>
           </div>
         </div>
       {/if}
 
-      <div class="w-full mt-2 pt-1 flex items-center justify-between text-[10px] font-mono text-[var(--text-3)] select-none border-t border-[var(--line-2)]">
+      <div class="w-full mt-2 pt-1.5 flex items-center justify-between text-[10px] font-mono text-[var(--text-3)] select-none border-t border-[var(--line-2)]">
         <div class="flex items-center gap-2">
           <span class="text-[var(--ok)] font-medium">● AIR-GAPPED</span>
           <span>•</span>
           <span>Zero Cloud Egress</span>
         </div>
         <div class="hidden sm:flex items-center gap-2">
+          <span>SymPy 1.14 AST</span>
+          <span>•</span>
           <span>Deterministic CAS AST</span>
           <span>•</span>
           <span>SHA-256 Receipts</span>

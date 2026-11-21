@@ -5,10 +5,18 @@
 
   interface Props {
     activeSessionId: string;
+    activeView?: "workbench" | "receipts" | "settings";
+    onSelectView?: (view: "workbench" | "receipts" | "settings") => void;
     onSelectSession: (id: string) => void;
     onNewChat: () => void;
   }
-  let { activeSessionId, onSelectSession, onNewChat }: Props = $props();
+  let {
+    activeSessionId,
+    activeView = "workbench",
+    onSelectView,
+    onSelectSession,
+    onNewChat
+  }: Props = $props();
 
   const isMac = typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform || "");
 
@@ -46,17 +54,50 @@
 
 <aside
   class="h-full flex flex-col bg-[var(--surface)] border-r border-[var(--line)] select-none"
-  aria-label="Chat history"
+  aria-label="Navigation rail"
 >
+  <!-- Linear-Style Navigation Strip -->
+  <div class="p-2.5 pb-1 flex-shrink-0 flex flex-col gap-1 border-b border-[var(--line-2)]">
+    <button
+      type="button"
+      onclick={() => onSelectView?.("workbench")}
+      class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[var(--r)] text-[12px] font-medium transition-all cursor-pointer {activeView === 'workbench'
+        ? 'bg-white/[0.08] text-[var(--text)] font-semibold shadow-xs'
+        : 'text-[var(--text-3)] hover:text-[var(--text)] hover:bg-white/[0.04]'}"
+      title="Calculation Workbench"
+    >
+      <div class="flex items-center gap-2">
+        <span class="text-[13px] text-[var(--accent)]">∫</span>
+        <span>Workbench</span>
+      </div>
+      <span class="text-[9px] font-mono text-[var(--text-3)]">⌘1</span>
+    </button>
+
+    <button
+      type="button"
+      onclick={() => onSelectView?.("receipts")}
+      class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[var(--r)] text-[12px] font-medium transition-all cursor-pointer {activeView === 'receipts'
+        ? 'bg-white/[0.08] text-[var(--text)] font-semibold shadow-xs'
+        : 'text-[var(--text-3)] hover:text-[var(--text)] hover:bg-white/[0.04]'}"
+      title="Receipts Archive (All verified derivations on disk)"
+    >
+      <div class="flex items-center gap-2">
+        <span class="text-[11px] text-[var(--ok)]">✓</span>
+        <span>Receipts</span>
+      </div>
+      <span class="text-[9px] font-mono text-[var(--text-3)]">⌘2</span>
+    </button>
+  </div>
+
   <div class="p-2.5 flex-shrink-0">
     <button
       type="button"
       onclick={onNewChat}
       class="w-full flex items-center justify-center gap-2 py-1.5 rounded-[var(--r)] bg-white/[0.06] hover:bg-white/[0.12] text-[12px] font-medium text-[var(--text)] transition-all cursor-pointer border border-white/[0.08]"
-      title="Start a new chat ({isMac ? '⌘' : 'Ctrl+'}N)"
+      title="Start a new derivation thread ({isMac ? '⌘' : 'Ctrl+'}N)"
     >
       <span class="text-[var(--accent)] leading-none">+</span>
-      New Chat
+      New Derivation
       <span class="text-[9px] font-mono text-[var(--text-3)] border border-white/[0.08] rounded px-1">
         {isMac ? "⌘N" : "Ctrl+N"}
       </span>

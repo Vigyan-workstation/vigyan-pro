@@ -9,6 +9,7 @@
   import ArtifactStudio from "./components/ArtifactStudio.svelte";
   import ChatHistory from "./components/ChatHistory.svelte";
   import ReceiptInspector from "./components/ReceiptInspector.svelte";
+  import ReceiptsArchive from "./components/ReceiptsArchive.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
   import { checkOllamaStatus, fetchTelemetry, DEFAULT_MODEL, getAgentHost, getVigyanToken } from "./lib/ollama";
   import { chatStore, type ReceiptMeta } from "./lib/chatStore.svelte";
@@ -18,6 +19,7 @@
   let settingsOpen = $state(false);
   let modelsOpen = $state(false);
   let paletteOpen = $state(false);
+  let activeView = $state<"workbench" | "receipts" | "settings">("workbench");
   let ollamaConnected = $state(false);
   let model = $state(DEFAULT_MODEL);
   let activeModelName = $state<string>("");
@@ -188,7 +190,13 @@
 
     const handleGlobalKeydown = (e: KeyboardEvent) => {
       const isMeta = e.metaKey || e.ctrlKey;
-      if (isMeta && e.key.toLowerCase() === "k") {
+      if (isMeta && e.key === "1") {
+        e.preventDefault();
+        activeView = "workbench";
+      } else if (isMeta && (e.key === "2" || (e.shiftKey && e.key.toLowerCase() === "r"))) {
+        e.preventDefault();
+        activeView = "receipts";
+      } else if (isMeta && e.key.toLowerCase() === "k") {
         e.preventDefault();
         paletteOpen = !paletteOpen;
       } else if (isMeta && e.key.toLowerCase() === "n" && !e.shiftKey) {
@@ -303,7 +311,7 @@
 
     <!-- Center: 3-Model Segmented Switcher & Live Engine Status -->
     <div class="hidden sm:flex items-center gap-2.5">
-      <nav class="flex items-center p-0.5 rounded-lg bg-[var(--surface-card)] border border-[var(--line)] shadow-inner" aria-label="Sovereign model switcher">
+      <nav class="flex items-center p-0.5 rounded-full bg-[var(--surface)] border border-[var(--line)]" aria-label="Sovereign model switcher">
         {#each [
           { id: "4b", label: "4B Daily", fname: "gemma-4-e4b-qat-q4-0.gguf" },
           { id: "7b", label: "7B Production", fname: "vigyan-7b-quad-master-q4_k_m.gguf" },
@@ -312,9 +320,9 @@
           {@const isActive = Boolean(activeModelName && (activeModelName.toLowerCase().includes(seg.id) || activeModelName.toLowerCase().includes(seg.fname.toLowerCase())))}
           <button
             onclick={() => handleSegmentClick(seg.fname)}
-            class="px-2.5 py-1 rounded-md text-[11px] font-mono transition-all duration-150 cursor-pointer select-none {isActive
-              ? 'bg-[var(--surface-hover)] text-[var(--accent)] font-medium shadow-xs border border-[var(--line-highlight)]'
-              : 'text-[var(--text-3)] hover:text-[var(--text)] hover:bg-white/[0.04]'}"
+            class="px-2.5 py-0.5 rounded-full text-[11px] font-mono transition-all cursor-pointer {isActive
+              ? 'bg-[var(--accent)]/15 text-[var(--accent)] font-medium shadow-sm'
+              : 'text-[var(--text-3)] hover:text-[var(--text)] hover:bg-white/[0.05]'}"
             title="Switch to {seg.label} (Click to activate or download)"
           >
             {seg.label}
@@ -325,7 +333,7 @@
       {#if activeDownload && (activeDownload.status === "downloading" || activeDownload.status === "starting")}
         <button
           onclick={() => (modelsOpen = true)}
-          class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-sky-500/10 border border-sky-500/25 text-[10px] font-mono text-sky-400 cursor-pointer animate-pulse"
+          class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/10 border border-sky-500/25 text-[10px] font-mono text-sky-400 cursor-pointer animate-pulse"
           title="Downloading {activeDownload.name || activeDownload.filename}: {activeDownload.progress_pct.toFixed(0)}%"
         >
           <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
@@ -333,11 +341,11 @@
         </button>
       {:else}
         <div
-          class="flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-mono text-[var(--text-3)]"
+          class="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono text-[var(--text-3)]"
           title="RAM: {ramUsedGb}G / {ramTotalGb}G ({ramPercent}%)"
         >
           <span
-            class="w-1.5 h-1.5 rounded-full {ollamaConnected ? 'bg-[var(--ok)] animate-linear-dot' : 'bg-amber-400 animate-pulse'}"
+            class="w-1.5 h-1.5 rounded-full {ollamaConnected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}"
           ></span>
           <span>{ollamaConnected ? (activeModelName ? 'Offline' : 'No Model') : 'Connecting'}</span>
         </div>
@@ -349,7 +357,7 @@
       {#if chatStore.messages.length > 0}
         <button
           onclick={newChat}
-          class="linear-btn px-2.5 py-1 text-[11px] flex items-center gap-1"
+          class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono text-[var(--text-2)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-all cursor-pointer border border-transparent"
           title="Start fresh conversation (Cmd+N)"
         >
           <span>+ New</span>
@@ -360,7 +368,7 @@
       <button
         type="button"
         onclick={toggleTheme}
-        class="linear-btn px-2.5 py-1 text-[11px] flex items-center gap-1"
+        class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-mono text-[var(--text-2)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-all cursor-pointer border border-[var(--line)]"
         title="Switch theme ({theme === 'dark' ? 'Light mode' : 'Dark mode'})"
       >
         <span>{theme === "dark" ? "☀️ Light" : "🌙 Dark"}</span>
@@ -369,7 +377,7 @@
       <!-- Direct Models Drawer Button -->
       <button
         onclick={() => (modelsOpen = !modelsOpen)}
-        class="linear-btn px-2.5 py-1 text-[11px] flex items-center gap-1.5"
+        class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono text-[var(--text-2)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-all cursor-pointer border border-transparent"
         title="Intelligence Models (Cmd+Shift+M or Cmd+O)"
       >
         <svg class="w-3.5 h-3.5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -385,7 +393,7 @@
 
       <button
         onclick={() => (settingsOpen = !settingsOpen)}
-        class="linear-btn w-7 h-7 flex items-center justify-center"
+        class="w-7 h-7 flex items-center justify-center rounded-lg text-[var(--text-2)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-all cursor-pointer"
         aria-label="Preferences"
         title="Preferences (Cmd+,)"
       >
@@ -405,44 +413,61 @@
   <div class="h-full min-h-0 overflow-hidden">
     <ChatHistory
       activeSessionId={sessionId}
-      onSelectSession={restoreSession}
-      onNewChat={newChat}
+      {activeView}
+      onSelectView={(v) => (activeView = v)}
+      onSelectSession={(id) => {
+        activeView = "workbench";
+        restoreSession(id);
+      }}
+      onNewChat={() => {
+        activeView = "workbench";
+        newChat();
+      }}
     />
   </div>
 
-  <!-- Center: Chat_View (grid row 2, column 2) with optional split Artifact Studio -->
+  <!-- Center: Main Workspace (grid row 2, column 2) with optional split Artifact Studio -->
   <main class="min-h-0 min-w-0 overflow-hidden relative w-full h-full flex flex-row" style="grid-column: 2;">
-    <!-- Sovereign Dialogue Stream -->
-    <div class="h-full flex-1 min-w-[360px] overflow-hidden transition-all duration-300">
-      <Chat
-        {model}
-        {fontSize}
-        {installedCount}
-        {activeDownload}
-        onSelectModel={(m) => {
-          model = m;
-          activeModelName = m;
-        }}
-        onStartDownload={() => {
-          if (modelsDrawerRef?.downloadFlagship) {
-            modelsDrawerRef.downloadFlagship();
-          }
-        }}
-        onOpenModels={() => (modelsOpen = true)}
-        onPauseDownload={handlePauseDownload}
-        onResumeDownload={handleResumeDownload}
-        onCancelDownload={handleCancelDownload}
-        onReceiptReady={openReceipt}
-      />
-    </div>
+    {#if activeView === "workbench"}
+      <!-- Sovereign Dialogue Stream -->
+      <div class="h-full flex-1 min-w-[360px] overflow-hidden transition-all duration-300">
+        <Chat
+          {model}
+          {fontSize}
+          {installedCount}
+          {activeDownload}
+          onSelectModel={(m) => {
+            model = m;
+            activeModelName = m;
+          }}
+          onStartDownload={() => {
+            if (modelsDrawerRef?.downloadFlagship) {
+              modelsDrawerRef.downloadFlagship();
+            }
+          }}
+          onOpenModels={() => (modelsOpen = true)}
+          onPauseDownload={handlePauseDownload}
+          onResumeDownload={handleResumeDownload}
+          onCancelDownload={handleCancelDownload}
+          onReceiptReady={openReceipt}
+        />
+      </div>
 
-    <!-- Sovereign Artifact Studio (Split Canvas) -->
-    {#if artifactStore.activeArtifact}
-      <div class="w-px bg-white/10 flex-shrink-0"></div>
-      <div class="h-full w-[50%] min-w-[420px] max-w-[70%] flex-shrink-0 animate-in slide-in-from-right-4 duration-200">
-        <ArtifactStudio
-          artifact={artifactStore.activeArtifact}
-          onClose={() => artifactStore.closeArtifact()}
+      <!-- Sovereign Artifact Studio (Split Canvas) -->
+      {#if artifactStore.activeArtifact}
+        <div class="w-px bg-white/10 flex-shrink-0"></div>
+        <div class="h-full w-[50%] min-w-[420px] max-w-[70%] flex-shrink-0 animate-in slide-in-from-right-4 duration-200">
+          <ArtifactStudio
+            artifact={artifactStore.activeArtifact}
+            onClose={() => artifactStore.closeArtifact()}
+          />
+        </div>
+      {/if}
+    {:else if activeView === "receipts"}
+      <!-- Persistent Receipts Archive Table View -->
+      <div class="h-full flex-1 min-w-0 overflow-hidden">
+        <ReceiptsArchive
+          onInspectReceipt={(rcpt) => openReceipt(rcpt)}
         />
       </div>
     {/if}
@@ -450,7 +475,7 @@
 
   <!-- Right: Receipt_Inspector (264px, grid row 2, column 3; collapses when no receipt) -->
   {#if activeReceipt}
-    <div class="h-full min-h-0 overflow-hidden">
+    <div class="h-full min-h-0 overflow-hidden border-l border-[var(--line)] bg-[var(--surface)] spring-drawer-in">
       <ReceiptInspector
         receipt={activeReceipt}
         onClose={() => (activeReceipt = null)}

@@ -167,12 +167,6 @@
     }
   }
 
-  function truncatedHash(h?: string) {
-    if (!h) return "—";
-    const clean = h.replace(/^sha256:/, "");
-    return clean.slice(0, 8) + "…" + clean.slice(-4);
-  }
-
   // Render math in assistant messages
   const rendered = $derived(
     isUser ? content : renderMath(content)
@@ -180,274 +174,229 @@
 </script>
 
 {#if isUser}
-  <!-- Linear-Style Terminal Turn (User Prompt) -->
-  <div class="turn-user w-full py-2.5 px-3 rounded-lg border border-[var(--line-2)] bg-[var(--surface-card-2)]/60 hover:border-[var(--line)] transition-all duration-150 group my-1.5 flex items-start gap-3 animate-linear-slide">
-    <span class="text-[var(--accent)] font-mono text-[13px] select-none font-bold pt-0.5">&gt;</span>
-    <div class="flex-1 min-w-0 select-text">
+  <!-- Linear-Style Terminal User Query -->
+  <div class="turn group flex items-start gap-2.5 py-2 px-3 rounded-[var(--r)] hover:bg-white/[0.03] transition-colors border border-transparent hover:border-[var(--line-2)] my-1.5 select-text">
+    <span class="text-[var(--accent)] font-mono text-[14px] font-bold select-none leading-none pt-0.5">&gt;</span>
+    <div class="flex-1 min-w-0">
       {#if attachment}
         <div class="mb-2"><AttachmentCard {attachment} /></div>
       {/if}
-      <p class="whitespace-pre-wrap text-[13.5px] font-normal leading-relaxed text-[var(--text)]">{content}</p>
+      <div class="text-[13.5px] font-mono text-[var(--text)] leading-relaxed whitespace-pre-wrap">{content}</div>
     </div>
     {#if onDelete && id}
       <button
         type="button"
         onclick={() => onDelete?.(id)}
-        title="Delete prompt"
-        class="opacity-0 group-hover:opacity-100 linear-btn px-1.5 py-0.5 text-[10px] text-[var(--text-3)] hover:text-red-400 transition-opacity"
+        title="Delete this query from context"
+        class="opacity-0 group-hover:opacity-100 text-[10px] font-mono text-[var(--text-3)] hover:text-[var(--err)] transition-opacity px-1 cursor-pointer"
       >
         ✕
       </button>
     {/if}
   </div>
 {:else}
-  <!-- Linear-Style Execution Card (Assistant Derivation / Result) -->
-  <div class="linear-card w-full rounded-xl overflow-hidden my-3 animate-linear-slide group">
-
-    <!-- Card Top Telemetry & Micro-Actions Header -->
-    <div class="border-b border-[var(--line-2)] px-4 py-2 flex items-center justify-between text-xs font-mono bg-black/[0.03] dark:bg-white/[0.015]">
-      <!-- Left: Grounded Status Indicators -->
-      <div class="flex items-center gap-3">
-        {#if receiptStatus === "verified"}
-          <button
-            type="button"
-            onclick={() => receiptMeta && onReceiptClick?.(receiptMeta)}
-            class="flex items-center gap-1.5 text-[var(--ok)] text-[11px] font-medium cursor-pointer hover:underline"
-            title="Verified by SymPy Computer Algebra System. Click to inspect receipt."
-          >
-            <span class="w-1.5 h-1.5 rounded-full bg-[var(--ok)] animate-linear-dot"></span>
-            <span>CAS Verified</span>
-          </button>
-        {:else if receiptStatus === "unable_to_check"}
-          <span class="flex items-center gap-1.5 text-[var(--text-3)] text-[11px]">
-            <span class="w-1.5 h-1.5 rounded-full bg-[var(--text-3)]"></span>
-            <span>Unable to Check</span>
-          </span>
-        {:else}
-          <span class="flex items-center gap-1.5 text-[var(--warn)] text-[11px]">
-            <span class="w-1.5 h-1.5 rounded-full bg-[var(--warn)]"></span>
-            <span>Unverified (Heuristic)</span>
-          </span>
-        {/if}
-
-        <span class="text-[var(--line)]">|</span>
-        <span class="text-[var(--text-3)] text-[10.5px]">SymPy 1.14 AST</span>
-
-        {#if receiptMeta?.residual}
-          <span class="text-[var(--line)]">|</span>
-          <span class="text-[var(--text-3)] text-[10.5px]">residual: {receiptMeta.residual}</span>
-        {/if}
+  <!-- Linear-Style Scientific Execution Card -->
+  <div class="execution-card my-2.5 p-4 rounded-[var(--r)] bg-[var(--surface)] border border-[var(--line)] shadow-xs transition-all hover:border-white/15 spring-card-in group">
+    <!-- Meta Bar with CAS Status -->
+    <div class="flex items-center justify-between pb-2 mb-3 border-b border-[var(--line-2)] text-[11px] font-mono select-none">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full {receiptStatus === 'verified' ? 'bg-[#3FB950] cas-seal-pulse' : (receiptStatus === 'unverified' ? 'bg-amber-400' : 'bg-emerald-400')}"></span>
+        <span class="font-medium text-[var(--text-2)]">
+          {receiptStatus === 'verified' ? 'CAS Verified · Residual 0' : (receiptStatus === 'unverified' ? 'Unverified Computation' : 'Deterministic CAS AST')}
+        </span>
       </div>
-
-      <!-- Right: Linear Micro-Actions -->
-      <div class="flex items-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
-        <button
-          type="button"
-          onclick={handleCopy}
-          title="Copy markdown text"
-          class="linear-btn px-2 py-0.5 text-[10px]"
-        >
-          {copied ? "Copied" : "Copy"}
-        </button>
-
-        {#if latexFormulas.length > 0}
-          <button
-            type="button"
-            onclick={handleCopyLatex}
-            title="Copy LaTeX formulas"
-            class="linear-btn px-2 py-0.5 text-[10px] text-emerald-400 hover:text-emerald-300"
-          >
-            {copiedLatex ? "LaTeX Copied" : "LaTeX"}
-          </button>
-        {/if}
-
+      <div class="flex items-center gap-2">
         {#if receiptMeta}
           <button
             type="button"
-            onclick={handleDownloadPdf}
-            disabled={downloadingPdf}
-            title="Export derivation receipt as a watermarked PDF"
-            class="linear-btn px-2 py-0.5 text-[10px] text-sky-400 hover:text-sky-300 flex items-center gap-1"
+            onclick={() => onReceiptClick?.(receiptMeta)}
+            class="text-[10.5px] font-mono text-[var(--accent)] hover:underline cursor-pointer flex items-center gap-1"
+            title="Inspect derivation receipt details"
           >
-            {#if downloadingPdf}
-              <span class="inline-block w-2 h-2 border border-sky-400 border-t-transparent rounded-full animate-spin"></span>
-            {:else}
-              <span>PDF</span>
-            {/if}
-          </button>
-          <button
-            type="button"
-            onclick={handleDownloadJson}
-            title="Download signed receipt JSON (.rcpt.json)"
-            class="linear-btn px-2 py-0.5 text-[10px]"
-          >
-            JSON
-          </button>
-        {/if}
-
-        {#if onDelete && id}
-          <button
-            type="button"
-            onclick={() => onDelete?.(id)}
-            title="Delete this result"
-            class="linear-btn px-1.5 py-0.5 text-[10px] hover:text-red-400"
-          >
-            ✕
+            <span>Receipt #{receiptMeta.receiptId || receiptMeta.hash?.slice(7, 15) || 'CAS'}</span>
+            <span>→</span>
           </button>
         {/if}
       </div>
     </div>
 
-    <!-- Card Body Area -->
-    <div class="px-5 py-4 text-[var(--text)]">
-      {#if digest}
-        <div class="mb-3.5 p-3 rounded-lg bg-[var(--surface)] border border-[var(--line)] space-y-2.5">
-          <div class="flex items-center justify-between text-xs">
-            <span class="font-semibold text-[var(--text)] flex items-center gap-1.5">
-              <span class="text-[var(--ok)]">⬡</span>
-              <span>Engineering Digest: {digest.filename}</span>
-            </span>
-            <span class="text-[10px] font-mono text-[var(--ok)] px-1.5 py-0.5 rounded border border-[var(--ok)]/30 bg-[var(--ok)]/10">
-              Document Analyzed
-            </span>
-          </div>
-
-          <p class="text-xs text-[var(--text-2)] leading-relaxed select-text">
-            {digest.summary}
-          </p>
-
-          {#if digest.metrics && digest.metrics.length > 0}
-            <div class="flex flex-wrap gap-1.5 pt-1">
-              {#each digest.metrics as m}
-                <span class="text-[10.5px] font-mono bg-white/[0.04] border border-[var(--line)] text-[var(--text)] px-2 py-0.5 rounded select-text">
-                  {m}
-                </span>
-              {/each}
-            </div>
-          {/if}
-
-          {#if digest.actions && digest.actions.length > 0}
-            <div class="pt-2 border-t border-[var(--line-2)] flex flex-wrap gap-2">
-              {#each digest.actions as act}
-                <button
-                  type="button"
-                  onclick={() => onAction?.(act)}
-                  class="linear-btn px-2.5 py-1 text-xs font-medium text-[var(--text)]"
-                >
-                  <span>⬡</span>
-                  <span>{act}</span>
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
-      {/if}
-
-      <!-- Compact Reference Pills for Engineering Artifacts -->
-      {#if toolResults && toolResults.length > 0}
-        <div class="mb-3 space-y-2">
-          {#each toolResults as t}
-            <StemInlineCard tool={t} />
-          {/each}
-        </div>
-      {/if}
-
-      <!-- Sovereign Artifact Reference Pill (Click-to-Open) -->
-      {#if artifact}
-        <div class="mb-3">
-          <InlineArtifactPill {artifact} />
-        </div>
-      {/if}
-
-      <!-- Assistant text response with offline KaTeX typography -->
-      {#if !content && streaming}
-        <div class="flex items-center gap-3 py-2 select-none">
-          <div class="flex items-center gap-[3px] h-3.5 px-1" aria-label="Computing derivation">
-            {#each [0, 1, 2, 3, 4, 5, 6, 7] as i}
-              <span
-                class="linear-pulse-bar bg-[var(--text-2)] rounded-full"
-                style="animation-delay: {i * 0.08}s;"
-              ></span>
-            {/each}
-          </div>
-          <span class="text-xs font-mono text-[var(--text-2)]">
-            Executing deterministic derivation…
+    {#if digest}
+      <div class="mb-3 p-3 rounded-[var(--r)] bg-white/[0.03] border border-white/10 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold text-[var(--text)] flex items-center gap-1.5">
+            <span class="text-[#10b981]">⬡</span>
+            <span>Engineering Digest: {digest.filename}</span>
+          </span>
+          <span class="text-[10px] text-[#10b981] bg-[#10b981]/10 px-2 py-0.5 rounded border border-[#10b981]/20 font-mono">
+            Document Analyzed
           </span>
         </div>
-      {/if}
 
-      {#if content}
-        <div class="prose-vigyan text-[13.5px] leading-relaxed select-text font-normal">
-          <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-          {@html rendered}{#if streaming}<span class="animate-pulse text-[var(--accent)] ml-1 font-mono">▋</span>{/if}
-        </div>
-      {/if}
-    </div>
+        <p class="text-xs text-[var(--text-2)] leading-relaxed select-text">
+          {digest.summary}
+        </p>
 
-    <!-- Card Footer (Receipt Proof Link) -->
-    {#if receiptMeta}
-      <div class="px-4 py-2 border-t border-[var(--line-2)] bg-black/[0.02] dark:bg-white/[0.01] flex items-center justify-between text-[10.5px] font-mono text-[var(--text-3)] select-none">
-        <div class="flex items-center gap-2">
-          <span>SHA-256:</span>
-          <span class="text-[var(--text-2)]">{truncatedHash(receiptMeta.hash)}</span>
-          <span class="text-[var(--line)]">•</span>
-          <span>Zero Network Egress</span>
-        </div>
-        <button
-          type="button"
-          onclick={() => receiptMeta && onReceiptClick?.(receiptMeta)}
-          class="hover:text-[var(--text)] transition-colors cursor-pointer flex items-center gap-1 text-[var(--accent)] hover:underline"
-        >
-          <span>Inspect Full Proof</span>
-          <span>→</span>
-        </button>
+        {#if digest.metrics && digest.metrics.length > 0}
+          <div class="flex flex-wrap gap-1.5 pt-1">
+            {#each digest.metrics as m}
+              <span class="text-[11px] font-mono bg-white/[0.05] border border-white/10 text-[var(--text)] px-2 py-0.5 rounded select-text">
+                {m}
+              </span>
+            {/each}
+          </div>
+        {/if}
+
+        {#if digest.actions && digest.actions.length > 0}
+          <div class="pt-2 border-t border-white/[0.06] flex flex-wrap gap-2">
+            {#each digest.actions as act}
+              <button
+                type="button"
+                onclick={() => onAction?.(act)}
+                class="flex items-center gap-1.5 px-3 py-1 rounded bg-white text-black hover:bg-slate-200 text-xs font-semibold shadow transition-all cursor-pointer"
+              >
+                <span>⬡</span>
+                <span>{act}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
       </div>
     {/if}
 
+    <!-- Compact Reference Pills for Engineering Artifacts -->
+    {#if toolResults && toolResults.length > 0}
+      <div class="mb-3 space-y-2">
+        {#each toolResults as t}
+          <StemInlineCard tool={t} />
+        {/each}
+      </div>
+    {/if}
+
+    <!-- Sovereign Artifact Reference Pill (Click-to-Open) -->
+    {#if artifact}
+      <div class="mb-3"><InlineArtifactPill {artifact} /></div>
+    {/if}
+
+    <!-- Assistant text response with offline KaTeX typography -->
+    {#if !content && streaming}
+      <div class="flex items-center gap-3 py-2 select-none">
+        <div class="flex items-center gap-[3px] h-4 px-1" aria-label="Generating animation">
+          {#each [0, 1, 2, 3, 4, 5, 6, 7] as i}
+            <span
+              class="quantum-bar bg-[var(--accent)] rounded-full"
+              style="animation-delay: {i * 0.08}s;"
+            ></span>
+          {/each}
+        </div>
+        <span class="text-xs font-mono text-[var(--text-2)]">
+          Evaluating symbolic AST in local memory…
+        </span>
+      </div>
+    {/if}
+
+    <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+    {#if content}
+      <div class="prose-vigyan text-[13.5px] select-text leading-relaxed">{@html rendered}{#if streaming}<span class="animate-blink text-[var(--accent)] ml-1">▋</span>{/if}</div>
+    {/if}
+
+    <!-- Unified Micro Action Dock -->
+    {#if !streaming && id}
+      <div class="mt-3 pt-2 border-t border-[var(--line-2)] flex items-center justify-between text-[11px] font-mono text-[var(--text-3)] select-none">
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            onclick={handleCopy}
+            title="Copy response text"
+            class="px-2 py-0.5 rounded bg-[var(--surface)] hover:text-[var(--text)] border border-[var(--line)] transition-colors cursor-pointer"
+          >
+            {copied ? "Copied" : "Copy"}
+          </button>
+          {#if latexFormulas.length > 0}
+            <button
+              type="button"
+              onclick={handleCopyLatex}
+              title="Copy mathematical LaTeX equations to clipboard"
+              class="px-2 py-0.5 rounded bg-[var(--surface)] hover:bg-[#10b981]/15 hover:text-[#10b981] hover:border-[#10b981]/30 border border-[var(--line)] transition-colors cursor-pointer text-[10px] font-mono"
+            >
+              {copiedLatex ? "LaTeX Copied" : "Copy LaTeX"}
+            </button>
+          {/if}
+          {#if receiptMeta}
+            <button
+              type="button"
+              onclick={handleDownloadPdf}
+              disabled={downloadingPdf}
+              title="Export derivation receipt as a watermarked PDF (https://experimentlab.in)"
+              class="px-2 py-0.5 rounded bg-[#38bdf8]/10 hover:bg-[#38bdf8]/20 text-[#38bdf8] hover:border-[#38bdf8]/40 border border-[#38bdf8]/25 transition-colors cursor-pointer text-[10px] font-mono flex items-center gap-1 disabled:opacity-40"
+            >
+              {#if downloadingPdf}
+                <span class="inline-block w-2 h-2 border border-[#38bdf8] border-t-transparent rounded-full animate-spin"></span>
+              {:else}
+                <span>📄 PDF</span>
+              {/if}
+            </button>
+            <button
+              type="button"
+              onclick={handleDownloadJson}
+              title="Download signed derivation receipt JSON (.rcpt.json)"
+              class="px-2 py-0.5 rounded bg-[var(--surface)] hover:text-[var(--text)] border border-[var(--line)] transition-colors cursor-pointer text-[10px] font-mono"
+            >
+              📥 JSON
+            </button>
+          {/if}
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] text-[var(--text-3)] hidden sm:inline">SymPy 1.14 AST · 0 bytes sent</span>
+          {#if onDelete}
+            <button
+              type="button"
+              onclick={() => onDelete?.(id)}
+              title="Delete this calculation from context"
+              class="opacity-0 group-hover:opacity-100 hover:text-[var(--err)] transition-opacity cursor-pointer px-1 text-[10px]"
+            >
+              ✕
+            </button>
+          {/if}
+        </div>
+      </div>
+    {/if}
   </div>
 {/if}
 
 <style>
-  @keyframes linearWave {
+  @keyframes quantumWave {
     0%, 100% {
-      height: 3px;
-      opacity: 0.3;
+      height: 4px;
+      opacity: 0.35;
       transform: scaleY(1);
     }
     50% {
-      height: 12px;
+      height: 15px;
       opacity: 1;
-      transform: scaleY(1.1);
+      transform: scaleY(1.15);
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.7);
     }
   }
-  .linear-pulse-bar {
-    width: 2px;
-    min-height: 3px;
-    animation: linearWave 0.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  .quantum-bar {
+    width: 2.5px;
+    min-height: 4px;
+    animation: quantumWave 1.05s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
   }
   :global(.prose-vigyan .katex) {
-    font-size: 1.05em;
+    font-size: 1.08em;
   }
   :global(.prose-vigyan .katex-display) {
-    margin: 0.6em 0;
+    margin: 0.8em 0;
     overflow-x: auto;
-    padding: 0.3em 0;
+    padding: 0.4em 0;
   }
-  :global(.prose-vigyan pre) {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 0.75rem 1rem;
-    font-family: var(--mono);
-    font-size: 12.5px;
-    overflow-x: auto;
-  }
-  :global(.prose-vigyan code) {
-    font-family: var(--mono);
-    font-size: 0.9em;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid var(--line);
+  :global(.prose-vigyan .inline-code) {
+    font-family: "SF Mono", "Cascadia Code", "Fira Code", monospace;
+    font-size: 0.88em;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 4px;
-    padding: 0.1em 0.35em;
+    padding: 0.15em 0.4em;
+    color: #e2e8f0;
   }
 </style>

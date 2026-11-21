@@ -158,6 +158,34 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(payload).encode("utf-8"))
             return
 
+        if self.path.startswith("/api/receipts/list") or self.path == "/api/receipts":
+            receipts_root = os.path.realpath(os.path.expanduser("~/.vigyan/receipts"))
+            receipt_items = []
+            if os.path.isdir(receipts_root):
+                for fname in sorted(os.listdir(receipts_root), reverse=True):
+                    if fname.endswith(".rcpt.json") or fname.endswith(".receipt.json"):
+                        fpath = os.path.join(receipts_root, fname)
+                        try:
+                            with open(fpath, "r", encoding="utf-8") as rf:
+                                data = json.load(rf)
+                            receipt_items.append({
+                                "id": data.get("id", ""),
+                                "timestamp": data.get("timestamp") or time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(fpath))),
+                                "expression": data.get("expression") or data.get("question", ""),
+                                "result": data.get("exact_result", ""),
+                                "status": data.get("status", "verified"),
+                                "engine": data.get("cas_engine", "SymPy 1.14 AST"),
+                                "residual": data.get("residual", 0),
+                                "hash": data.get("id", "").replace("sha256:", "")[:16],
+                                "filePath": fpath,
+                                "filename": fname,
+                            })
+                        except Exception:
+                            continue
+            self._send_cors(200)
+            self.wfile.write(json.dumps({"receipts": receipt_items, "count": len(receipt_items), "dir": receipts_root}).encode("utf-8"))
+            return
+
         if self.path.startswith("/api/receipt/download"):
             from urllib.parse import urlparse, parse_qs
             qs = parse_qs(urlparse(self.path).query)
