@@ -153,6 +153,25 @@ try:
             else:
                 res = eval(s, {"__builtins__": {}}, local_dict)
 
+            # Check if this is an improper integral returning NaN / divergence with a Cauchy Principal Value
+            pv_note = None
+            div_note = None
+            if (res is sp.S.NaN or str(res) == "nan") and s.strip().startswith("integrate("):
+                try:
+                    s_integral = "Integral" + s.strip()[len("integrate"):]
+                    local_dict_pv = dict(local_dict)
+                    local_dict_pv["Integral"] = sp.Integral
+                    int_obj = (
+                        self._parse_expr(s_integral, local_dict=local_dict_pv, global_dict={"__builtins__": {}}, transformations=transformations)
+                        if self._parse_expr else eval(s_integral, {"__builtins__": {}}, local_dict_pv)
+                    )
+                    if hasattr(int_obj, "principal_value"):
+                        pv = int_obj.principal_value()
+                        pv_note = str(pv)
+                        div_note = f"Standard Riemann integral diverges due to non-integrable singularity; Cauchy Principal Value (P.V.) = {pv_note}"
+                except Exception:
+                    pass
+
             latex_res = sp.latex(res) if isinstance(res, (sp.Basic, sp.Matrix, list, tuple)) else str(res)
             num = None
             if hasattr(res, "evalf") and not getattr(res, "free_symbols", None):
@@ -162,7 +181,18 @@ try:
                     num = None
             elif isinstance(res, (int, float)):
                 num = float(res)
-            return {"success": True, "result": str(res), "latex": latex_res, "numeric_approx": num, "cached": False}
+
+            out_res = {
+                "success": True,
+                "result": str(res),
+                "latex": latex_res,
+                "numeric_approx": num,
+                "cached": False
+            }
+            if pv_note is not None:
+                out_res["principal_value"] = pv_note
+                out_res["divergence_note"] = div_note
+            return out_res
 
         def evaluate_expression(self, expr_str: str, timeout_sec: float = 2.5) -> Dict[str, Any]:
             s = self._clean_math_str(expr_str)
@@ -306,6 +336,7 @@ def _extract_math_expression(query: str) -> Optional[str]:
     """Extract a SymPy-evaluable expression from natural language STEM prompts."""
     q = query.strip()
     q_lower = q.lower().strip("?.! \t")
+    q_norm = q_lower.replace("\\", "").strip("?.! \t")
 
     # 1. Explicit SymPy function calls inside text
     direct_call = re.search(
@@ -346,20 +377,40 @@ def _extract_math_expression(query: str) -> Optional[str]:
             var = symbols[0] if symbols else "x"
             return f"integrate({expr}, {var})"
 
-    # 4. Limits: limit of <expr> as x -> <val> OR limit as x approaches <val> of <expr>
-    m_lim1 = re.search(r"limit\s+(?:of\s+)?(.+?)\s+(?:as|when)\s+([a-zA-Z])\s*(?:->|approaches|to)\s*([^\s\?\.]+)", q_lower)
+    # 4. Limits
+    # 4a. lim_{x->0} expr or lim x->0 expr
+    m_lim_pref1 = re.search(r"lim(?:it)?_\{?([a-zA-Z])\s*(?:->|to|approaches)\s*([^\}]+)\}?\s*(?:of\s+)?(.+)", q_norm)
+    if m_lim_pref1:
+        var, target, expr = m_lim_pref1.groups()
+        return f"limit({expr.replace('^', '**').strip()}, {var}, {_clean_bound(target)})"
+
+    m_lim_pref2 = re.search(r"lim(?:it)?\s+([a-zA-Z])\s*(?:->|to|approaches)\s*([^\s]+)\s+(?:of\s+)?(.+)", q_norm)
+    if m_lim_pref2:
+        var, target, expr = m_lim_pref2.groups()
+        return f"limit({expr.replace('^', '**').strip()}, {var}, {_clean_bound(target)})"
+
+    # 4b. Standard limit: limit of <expr> as x -> <val> OR limit as x approaches <val> of <expr>
+    m_lim1 = re.search(r"limit\s+(?:of\s+)?(.+?)\s+(?:as|when)\s+([a-zA-Z])\s*(?:->|approaches|to|goes\s+to|tends\s+to)\s*([^\s\?\.]+)", q_lower)
     if m_lim1:
         expr, var, target = m_lim1.groups()
         expr = expr.replace("^", "**").strip()
         target_sym = _clean_bound(target)
         return f"limit({expr}, {var}, {target_sym})"
 
-    m_lim2 = re.search(r"limit\s+as\s+([a-zA-Z])\s*(?:->|approaches|to)\s*([^\s\?\.]+)\s+(?:of\s+)?(.+)", q_lower)
+    m_lim2 = re.search(r"limit\s+as\s+([a-zA-Z])\s*(?:->|approaches|to|goes\s+to|tends\s+to)\s*([^\s\?\.]+)\s+(?:of\s+)?(.+)", q_lower)
     if m_lim2:
         var, target, expr = m_lim2.groups()
         expr = expr.replace("^", "**").strip()
         target_sym = _clean_bound(target)
         return f"limit({expr}, {var}, {target_sym})"
+
+    # 4c. Implicit limit: <expr> as x -> <val> (e.g. 'sin(x)/x as x approaches 0', 'what is sin(x)/x as x -> 0')
+    m_lim3 = re.search(r"^(?:what\s+is\s+)?(.+?)\s+(?:as|when)\s+([a-zA-Z])\s*(?:->|approaches|goes\s+to|tends\s+to)\s*([^\s\?\.]+)\s*$", q_norm)
+    if m_lim3:
+        expr, var, target = m_lim3.groups()
+        expr_clean = expr.strip()
+        if any(tok in expr_clean for tok in ("sin", "cos", "tan", "exp", "log", "ln", "sqrt", "/", "*", "^", "+", "-")) or re.match(r"^[a-zA-Z0-9\(\)\/\*\+\-\^\s]+$", expr_clean):
+            return f"limit({expr_clean.replace('^', '**')}, {var}, {_clean_bound(target)})"
 
     # 5. Derivatives
     m_diff = re.search(r"(?:derivative\s+of|differentiate)\s+([^\?\.\n]+)", q_lower)
@@ -413,12 +464,21 @@ def _extract_math_expression(query: str) -> Optional[str]:
         elif any(ch in target for ch in ("x", "+", "-", "*")):
             return f"solve({target}, {var})"
 
-    # 9. Pure arithmetic (e.g. "what is 2+2", "2+2", "(14.5 * 3) + 2")
-    m_arith = re.search(r"^(?:what\s+is\s+)?([0-9\.\s\+\-\*\/\^\(\)]+)$", q_lower)
+    # 9. Pure arithmetic (e.g. "what is 2+2", "2+2", "what is 2 + 2?", "how much is 2+2", "(14.5 * 3) + 2")
+    m_arith = re.search(r"^(?:what\s+is\s+|how\s+much\s+is\s+|calculate\s+|evaluate\s+)?([0-9\.\s\+\-\*\/\^\(\)]+)(?:=)?$", q_norm)
     if m_arith:
         target = m_arith.group(1).replace("^", "**").strip()
         if any(op in target for op in ("+", "-", "*", "/")):
             return target
+
+    # 10. General calculate / evaluate / simplify
+    m_calc = re.search(r"(?:calculate|evaluate|simplify)\s+([0-9a-zA-Z_\+\-\*\/\^\(\)\.\s]+)", q_lower)
+    if m_calc:
+        target = m_calc.group(1).replace("^", "**").strip()
+        if len(target) >= 3 and any(op in target for op in ("+", "-", "*", "/", "**")):
+            return target
+
+    return None
 
     # 10. General calculate / evaluate / simplify
     m_calc = re.search(r"(?:calculate|evaluate|simplify)\s+([0-9a-zA-Z_\+\-\*\/\^\(\)\.\s]+)", q_lower)
@@ -497,8 +557,11 @@ def enrich_stem_query(query: str) -> Dict[str, Any]:
     if sympy_res or matched_axioms:
         parts = ["[NEURO-SYMBOLIC VERIFIED GROUNDING • KùzuDB GraphRAG + SymPy AST]"]
         if sympy_res:
+            res_str = sympy_res.get('result')
+            div_note = sympy_res.get('divergence_note')
+            note_str = f" [{div_note}]" if div_note else ""
             parts.append(
-                f"• SymPy AST Exact Evaluation: `{sympy_res.get('expression')}` = `{sympy_res.get('result')}` "
+                f"• SymPy AST Exact Evaluation: `{sympy_res.get('expression')}` = `{res_str}`{note_str} "
                 f"(LaTeX: $${sympy_res.get('latex')}$$, Approx: {sympy_res.get('numeric_approx')})"
             )
         for ax in matched_axioms[:3]:

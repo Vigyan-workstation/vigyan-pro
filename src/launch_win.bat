@@ -69,6 +69,36 @@ if %ERRORLEVEL% equ 0 (
     goto :EXECUTE
 )
 
+:: If Python was not found, check if Windows Package Manager (winget) can auto-install it
+where winget >nul 2>&1
+if %ERRORLEVEL% equ 0 (
+    echo.
+    echo ===============================================================================
+    echo   [AUTO-SETUP] Python not found, but Windows Package Manager (winget) is ready.
+    echo   Vigyan Pro can automatically install Python 3.12 for you right now.
+    echo ===============================================================================
+    echo.
+    set /p "AUTO_INSTALL=Would you like to install Python 3.12 automatically? [Y/N, default=Y]: "
+    if "!AUTO_INSTALL!"=="" set "AUTO_INSTALL=Y"
+    if /i "!AUTO_INSTALL!"=="Y" (
+        echo.
+        echo  [*] Downloading and installing Python 3.12 via winget...
+        winget install --id Python.Python.3.12 -e --accept-source-agreements --accept-package-agreements
+        if %ERRORLEVEL% equ 0 (
+            echo  [+] Python 3.12 installed successfully! Launching Vigyan Pro...
+            if exist "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" (
+                set "PYTHON_EXE=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
+                goto :EXECUTE
+            )
+            set "PYTHON_EXE=py"
+            goto :EXECUTE
+        ) else (
+            echo  [-] Automatic winget installation could not complete.
+        )
+    )
+)
+
+echo.
 echo ========================================================
 echo   [ERROR] Python 3.10+ is required to run Vigyan Pro.
 echo   Please install Python via Windows Package Manager:

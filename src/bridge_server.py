@@ -665,7 +665,16 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
             )
             if enrichment.get("sympy"):
                 s = enrichment["sympy"]
-                sys_prompt += f"\n[SymPy Verified Grounding]: {s.get('expression')} = {s.get('result')}"
+                div_note = s.get("divergence_note", "")
+                note_str = f" ({div_note})" if div_note else ""
+                sys_prompt += (
+                    f"\n[DETERMINISTIC CAS GROUNDING • SYMPY AST]:\n"
+                    f"Expression: {s.get('expression')}\n"
+                    f"Verified Result: {s.get('result')}{note_str}\n"
+                    f"LaTeX: $${s.get('latex')}$$\n"
+                    f"CRITICAL: The analytical result above was derived and verified by the local symbolic CAS kernel. "
+                    f"You MUST use this exact result ({s.get('result')}) in your response and never contradict it."
+                )
 
             # Sovereign Offline Engine with RAM Governor
             cascade = select_cascade_model(requested_model, user_query, has_image=False)
@@ -939,6 +948,9 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 try:
                     import derivation_receipt as _dr
                     s_r = enrichment["sympy"]
+                    limitations = None
+                    if s_r.get("divergence_note"):
+                        limitations = [s_r["divergence_note"]]
                     receipt = _dr.generate_derivation_receipt(
                         question=user_query or "",
                         expression=s_r.get("expression", ""),
@@ -946,6 +958,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                         latex_result=str(s_r.get("latex", "")),
                         numeric_approx=s_r.get("numeric_approx"),
                         op="solve",
+                        limitations=limitations,
                         planner_model=cascade.get("model", active_model or ""),
                     )
                     receipts_dir = os.path.expanduser("~/.vigyan/receipts")

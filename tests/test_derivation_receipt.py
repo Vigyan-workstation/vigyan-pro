@@ -88,6 +88,21 @@ class TestDerivationReceipt(unittest.TestCase):
         ok, _, _ = dr.verify_derivation_receipt(loaded)
         self.assertTrue(ok)
 
+    def test_verify_improper_integral_singularity(self):
+        # 1/x from -1 to 1 diverges in standard Riemann integral (nan), with Cauchy Principal Value 0
+        r = dr.generate_derivation_receipt(
+            question="integral of 1/x from -1 to 1",
+            expression="integrate(1/x, (x, -1, 1))",
+            exact_result="nan",
+            latex_result="\\text{NaN}",
+            limitations=["Singularity at x=0; Cauchy Principal Value is 0"],
+            planner_model="gemma:4b"
+        )
+        ok, msg, audit = dr.verify_derivation_receipt(r)
+        self.assertTrue(ok, f"Verification failed on singularity: {msg}")
+        self.assertEqual(len(audit["audit_steps"]), 1)
+        self.assertTrue(audit["audit_steps"][0]["is_equivalent"])
+
 
 if __name__ == "__main__":
     unittest.main()

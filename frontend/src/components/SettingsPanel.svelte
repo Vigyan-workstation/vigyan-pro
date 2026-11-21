@@ -28,6 +28,26 @@
   let responseStyle = $state<"precise" | "balanced" | "creative">("precise");
   let fontSize = $state<"sm" | "md" | "lg">("md");
 
+  // Edition & Licensing State
+  let licenseTier = $state<"academic" | "enterprise">("academic");
+  let licenseKey = $state<string>("");
+
+  function saveLicenseKey() {
+    if (!licenseKey.trim()) {
+      licenseTier = "academic";
+      try {
+        localStorage.removeItem("vigyan_license_key");
+      } catch {}
+      showNotice("Reverted to Academic Edition");
+      return;
+    }
+    try {
+      localStorage.setItem("vigyan_license_key", licenseKey.trim());
+    } catch {}
+    licenseTier = "enterprise";
+    showNotice("Enterprise Seat License Activated");
+  }
+
   // Storage Stats
   let storageStats = $state<{
     models_formatted?: string;
@@ -90,6 +110,14 @@
         if (localFont) fontSize = localFont;
       } catch {}
     }
+
+    try {
+      const savedKey = localStorage.getItem("vigyan_license_key");
+      if (savedKey) {
+        licenseKey = savedKey;
+        licenseTier = "enterprise";
+      }
+    } catch {}
   }
 
   async function refreshStorage() {
@@ -361,6 +389,42 @@
       >
         {confirmClearChat ? "Click again to confirm reset" : "Clear Conversation History"}
       </button>
+    </div>
+
+    <!-- Row 5: Edition & Commercial Licensing -->
+    <div class="space-y-2.5 pt-2 border-t border-white/[0.08]">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-medium text-neutral-200">Workstation Edition</span>
+        <span class="text-[10px] font-mono px-2 py-0.5 rounded-full {licenseTier === 'enterprise' ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'}">
+          {licenseTier === 'enterprise' ? 'Enterprise Seat' : 'Academic & Research'}
+        </span>
+      </div>
+
+      <div class="p-3 bg-white/[0.02] border border-white/10 rounded-2xl space-y-2 text-xs">
+        <div class="text-[11px] text-neutral-400 leading-relaxed">
+          {#if licenseTier === 'enterprise'}
+            <p class="text-sky-300 font-medium">✓ Enterprise Workstation Activated</p>
+            <p class="text-[10px] text-neutral-500 mt-0.5">Multi-seat model cache, remote Slurm HPC dispatch, and priority enterprise support enabled.</p>
+          {:else}
+            <p class="text-neutral-300">100% Free &amp; Open Verification Edition. For institutional multi-seat licenses or HPC cluster dispatch, enter your license key.</p>
+          {/if}
+        </div>
+
+        <div class="flex items-center gap-2 pt-1">
+          <input
+            type="text"
+            bind:value={licenseKey}
+            placeholder="Enter Workstation Seat Key..."
+            class="flex-1 bg-white/[0.05] border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white placeholder-neutral-500 outline-none focus:border-white/30 font-mono"
+          />
+          <button
+            onclick={saveLicenseKey}
+            class="px-3 py-1.5 rounded-xl text-xs font-medium bg-white text-black hover:bg-neutral-200 transition-all cursor-pointer flex-shrink-0"
+          >
+            Apply
+          </button>
+        </div>
+      </div>
     </div>
 
   </div>

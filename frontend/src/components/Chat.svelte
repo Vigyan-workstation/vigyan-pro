@@ -548,6 +548,41 @@
           </div>
         {/if}
 
+        <!-- Tactile STEM Instrument Toolbar -->
+        <div class="w-full mb-2 flex items-center justify-between gap-1 overflow-x-auto py-1 px-1 select-none" style="scrollbar-width: none;">
+          <div class="flex items-center gap-1.5 flex-nowrap">
+            {#each [
+              { label: "∫ Integral", snippet: "integrate " },
+              { label: "lim Limit", snippet: "limit as x approaches 0 of " },
+              { label: "d/dx Diff", snippet: "derivative of " },
+              { label: "📈 Plot", snippet: "plot " },
+              { label: "⚛ Physics", snippet: "derive step response for " },
+              { label: "⚗ Solve", snippet: "solve " }
+            ] as tool}
+              <button
+                type="button"
+                onclick={() => {
+                  input = tool.snippet + input;
+                  if (textareaEl) {
+                    textareaEl.focus();
+                    autoResize();
+                  }
+                }}
+                class="px-2.5 py-1 rounded-lg text-[11px] font-mono bg-white/[0.04] hover:bg-white/[0.08] text-neutral-300 hover:text-white border border-white/[0.07] transition-all cursor-pointer whitespace-nowrap shadow-xs active:scale-95"
+                title="Insert {tool.label} template"
+              >
+                {tool.label}
+              </button>
+            {/each}
+          </div>
+
+          <!-- Micro Telemetry Indicator -->
+          <div class="hidden sm:flex items-center gap-1.5 text-[10px] font-mono text-neutral-500 pl-2 flex-shrink-0">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            <span>CAS: SymPy 1.14</span>
+          </div>
+        </div>
+
         <div class="w-full flex items-center gap-2 bg-[#06080e]/90 backdrop-blur-2xl border border-white/[0.08] rounded-2xl px-3.5 py-2.5 shadow-[0_12px_40px_rgba(0,0,0,0.85)] focus-within:border-[#38bdf8]/40 transition-all">
           <textarea
             bind:this={textareaEl}
@@ -584,9 +619,20 @@
         </div>
       {/if}
 
-      <p class="text-[10px] font-mono text-[#6b7280] text-center mt-2 tracking-wide select-none">
-        100% Offline &amp; Private · Verified Symbolic Mathematics · On-Device Intelligence
-      </p>
+      <div class="w-full mt-2 pt-1.5 flex items-center justify-between text-[10px] font-mono text-[#6b7280] select-none border-t border-white/[0.04]">
+        <div class="flex items-center gap-2">
+          <span class="text-emerald-400 font-medium">● AIR-GAPPED</span>
+          <span>•</span>
+          <span>Zero Cloud Egress</span>
+        </div>
+        <div class="hidden sm:flex items-center gap-2">
+          <span>SymPy 1.14 AST</span>
+          <span>•</span>
+          <span>Curated STEM Graph</span>
+          <span>•</span>
+          <span>SHA-256 Receipts</span>
+        </div>
+      </div>
     </div>
   </div>
 

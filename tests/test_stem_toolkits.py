@@ -81,11 +81,34 @@ class TestSTEMToolkits(unittest.TestCase):
             self.assertTrue(limit_res["sympy_verified"])
             self.assertEqual(limit_res["sympy"]["result"], "1")
 
-        # 6. Direct arithmetic without prefixes
+        # 5b. Implicit limit and LaTeX syntax from beta tester prompts
+        lim_implicit = launch_desktop.enrich_stem_query("sin(x)/x as x approaches 0")
+        lim_latex = launch_desktop.enrich_stem_query("lim_{x->0} sin(x)/x")
+        if launch_desktop._SYMPY_ENGINE is not None:
+            self.assertTrue(lim_implicit["sympy_verified"])
+            self.assertEqual(lim_implicit["sympy"]["result"], "1")
+            self.assertTrue(lim_latex["sympy_verified"])
+            self.assertEqual(lim_latex["sympy"]["result"], "1")
+
+        # 5c. Improper integral with Cauchy Principal Value
+        cpv_res = launch_desktop.enrich_stem_query("integral of 1/x from -1 to 1")
+        if launch_desktop._SYMPY_ENGINE is not None:
+            self.assertTrue(cpv_res["sympy_verified"])
+            self.assertEqual(cpv_res["sympy"]["result"], "nan")
+            self.assertEqual(cpv_res["sympy"].get("principal_value"), "0")
+            self.assertIn("Cauchy Principal Value", cpv_res["sympy"].get("divergence_note", ""))
+
+        # 6. Direct arithmetic without prefixes and with punctuation
         arith_res = launch_desktop.enrich_stem_query("what is 2+2")
+        arith_punctuated = launch_desktop.enrich_stem_query("what is 2 + 2?")
+        arith_expr = launch_desktop.enrich_stem_query("(14.5 * 3) + 2")
         if launch_desktop._SYMPY_ENGINE is not None:
             self.assertTrue(arith_res["sympy_verified"])
             self.assertEqual(arith_res["sympy"]["result"], "4")
+            self.assertTrue(arith_punctuated["sympy_verified"])
+            self.assertEqual(arith_punctuated["sympy"]["result"], "4")
+            self.assertTrue(arith_expr["sympy_verified"])
+            self.assertIn("45.5", arith_expr["sympy"]["result"])
 
         # 7. Multivariable equation systems
         sys_res = launch_desktop.enrich_stem_query("solve x + y = 10 and x - y = 2")

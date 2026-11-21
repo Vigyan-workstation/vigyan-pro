@@ -286,8 +286,16 @@ def verify_derivation_receipt(receipt: Dict[str, Any]) -> Tuple[bool, str, Dict[
 
             # Check mathematical equivalence
             expected_parsed = parse_expr(expected_exact, transformations=transformations)
-            diff = sp.simplify(res - expected_parsed)
-            is_equivalent = (diff == 0)
+            if (
+                res == expected_parsed
+                or (res is sp.S.NaN and expected_parsed is sp.S.NaN)
+                or (str(res).lower() == str(expected_parsed).lower())
+            ):
+                is_equivalent = True
+                diff = 0
+            else:
+                diff = sp.simplify(res - expected_parsed)
+                is_equivalent = (diff == 0)
 
             audit_steps.append({
                 "step": s.get("step"),
