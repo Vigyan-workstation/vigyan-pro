@@ -60,6 +60,29 @@ def strip_tokens(text: str) -> str:
     return text
 
 
+def _find_receipt_file(file_path: str = "", receipt_id: str = "") -> Optional[str]:
+    """Securely resolve a derivation receipt file inside ~/.vigyan/receipts.
+    Prevents path traversal and supports path, filename, or receipt ID lookup.
+    """
+    receipts_root = os.path.realpath(os.path.expanduser("~/.vigyan/receipts"))
+    if file_path:
+        cand = os.path.realpath(os.path.expanduser(file_path))
+        if os.path.isfile(cand) and (cand == receipts_root or cand.startswith(receipts_root + os.sep)):
+            return cand
+        cand2 = os.path.realpath(os.path.join(receipts_root, os.path.basename(file_path)))
+        if os.path.isfile(cand2) and (cand2 == receipts_root or cand2.startswith(receipts_root + os.sep)):
+            return cand2
+    if receipt_id:
+        clean_id = receipt_id.replace("sha256:", "").strip()
+        if os.path.isdir(receipts_root):
+            for fname in os.listdir(receipts_root):
+                if clean_id and (clean_id in fname or fname.startswith(clean_id[:12])):
+                    full = os.path.realpath(os.path.join(receipts_root, fname))
+                    if os.path.isfile(full) and (full == receipts_root or full.startswith(receipts_root + os.sep)):
+                        return full
+    return None
+
+
 
 
 # ==============================================================================
@@ -139,26 +162,38 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
             from urllib.parse import urlparse, parse_qs
             qs = parse_qs(urlparse(self.path).query)
             file_path = (qs.get("file_path", [""])[0] or "").strip()
-            receipts_root = os.path.realpath(os.path.expanduser("~/.vigyan/receipts"))
-            real = os.path.realpath(file_path) if file_path else ""
-            if not real or not (real == receipts_root or real.startswith(receipts_root + os.sep)) or not os.path.isfile(real):
-                self._send_cors(403)
-                self.wfile.write(b'{"error":"Forbidden: receipt path outside ~/.vigyan/receipts"}')
+            receipt_id = (qs.get("id", [""])[0] or qs.get("receipt_id", [""])[0] or "").strip()
+            real = _find_receipt_file(file_path, receipt_id)
+            if not real or not os.path.isfile(real):
+                self._send_cors(404)
+                self.wfile.write(b'{"error":"Receipt file not found in ~/.vigyan/receipts"}')
                 return
-            self._send_cors(200, content_type="application/json")
             with open(real, "rb") as rf:
-                self.wfile.write(rf.read())
+                content = rf.read()
+            filename = os.path.basename(real) or "vigyan-receipt.rcpt.json"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Content-Length", str(len(content)))
+            origin = self.headers.get("Origin", "")
+            if origin.startswith("http://127.0.0.1:") or origin.startswith("http://localhost:") or not origin:
+                self.send_header("Access-Control-Allow-Origin", origin if origin else "http://127.0.0.1")
+                self.send_header("Access-Control-Allow-Credentials", "true")
+            else:
+                self.send_header("Access-Control-Allow-Origin", "http://127.0.0.1")
+            self.end_headers()
+            self.wfile.write(content)
             return
 
         if self.path.startswith("/api/receipt/export-pdf"):
             from urllib.parse import urlparse, parse_qs
             qs = parse_qs(urlparse(self.path).query)
             file_path = (qs.get("file_path", [""])[0] or "").strip()
-            receipts_root = os.path.realpath(os.path.expanduser("~/.vigyan/receipts"))
-            real = os.path.realpath(file_path) if file_path else ""
-            if not real or not (real == receipts_root or real.startswith(receipts_root + os.sep)) or not os.path.isfile(real):
-                self._send_cors(403)
-                self.wfile.write(b'{"error":"Forbidden: receipt path outside ~/.vigyan/receipts"}')
+            receipt_id = (qs.get("id", [""])[0] or qs.get("receipt_id", [""])[0] or "").strip()
+            real = _find_receipt_file(file_path, receipt_id)
+            if not real or not os.path.isfile(real):
+                self._send_cors(404)
+                self.wfile.write(b'{"error":"Receipt file not found in ~/.vigyan/receipts"}')
                 return
             try:
                 with open(real, "r", encoding="utf-8") as rf:
@@ -178,7 +213,12 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/pdf")
             self.send_header("Content-Disposition", f'attachment; filename="{pdf_suggested_filename(receipt)}"')
             self.send_header("Content-Length", str(len(pdf_bytes)))
-            self.send_header("Access-Control-Allow-Origin", self.headers.get("Origin", "") or "http://127.0.0.1")
+            origin = self.headers.get("Origin", "")
+            if origin.startswith("http://127.0.0.1:") or origin.startswith("http://localhost:") or not origin:
+                self.send_header("Access-Control-Allow-Origin", origin if origin else "http://127.0.0.1")
+                self.send_header("Access-Control-Allow-Credentials", "true")
+            else:
+                self.send_header("Access-Control-Allow-Origin", "http://127.0.0.1")
             self.end_headers()
             self.wfile.write(pdf_bytes)
             return
@@ -282,13 +322,22 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
 
         if self.path == "/api/receipt/verify":
             file_path = (body.get("file_path") or "").strip()
-            if not file_path or not os.path.isfile(file_path):
-                self._send_cors(404)
-                self.wfile.write(json.dumps({"valid": False, "reason": "file not found"}).encode("utf-8"))
-                return
+            receipt_id = (body.get("id") or body.get("receipt_id") or "").strip()
+            real = _find_receipt_file(file_path, receipt_id) if (file_path or receipt_id) else None
+            receipt = body.get("receipt")
+            if not receipt:
+                if not real or not os.path.isfile(real):
+                    self._send_cors(404)
+                    self.wfile.write(json.dumps({"valid": False, "reason": "receipt not found"}).encode("utf-8"))
+                    return
+                try:
+                    with open(real, "r", encoding="utf-8") as rf:
+                        receipt = json.load(rf)
+                except Exception as v_err:
+                    self._send_cors(400)
+                    self.wfile.write(json.dumps({"valid": False, "reason": str(v_err)}).encode("utf-8"))
+                    return
             try:
-                with open(file_path, "r", encoding="utf-8") as rf:
-                    receipt = json.load(rf)
                 import derivation_receipt as _dr
                 valid, reason, details = _dr.verify_derivation_receipt(receipt)
             except Exception as v_err:
@@ -297,6 +346,78 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 return
             self._send_cors(200)
             self.wfile.write(json.dumps({"valid": valid, "reason": reason, "details": details}).encode("utf-8"))
+            return
+
+        if self.path == "/api/receipt/export-pdf":
+            receipt = body.get("receipt")
+            real = ""
+            if not receipt:
+                file_path = (body.get("file_path") or "").strip()
+                receipt_id = (body.get("id") or body.get("receipt_id") or "").strip()
+                real = _find_receipt_file(file_path, receipt_id) or ""
+                if not real or not os.path.isfile(real):
+                    self._send_cors(404)
+                    self.wfile.write(json.dumps({"error": "Receipt file not found"}).encode("utf-8"))
+                    return
+                try:
+                    with open(real, "r", encoding="utf-8") as rf:
+                        receipt = json.load(rf)
+                except Exception as err:
+                    self._send_cors(400)
+                    self.wfile.write(json.dumps({"error": f"Invalid JSON: {err}"}).encode("utf-8"))
+                    return
+
+            from receipt_pdf import receipt_to_pdf, pdf_suggested_filename
+            try:
+                pdf_bytes = receipt_to_pdf(receipt, source_path=real)
+            except Exception as pdf_err:
+                self._send_cors(500)
+                self.wfile.write(json.dumps({"error": f"PDF generation failed: {pdf_err}"}).encode("utf-8"))
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Disposition", f'attachment; filename="{pdf_suggested_filename(receipt)}"')
+            self.send_header("Content-Length", str(len(pdf_bytes)))
+            origin = self.headers.get("Origin", "")
+            if origin.startswith("http://127.0.0.1:") or origin.startswith("http://localhost:") or not origin:
+                self.send_header("Access-Control-Allow-Origin", origin if origin else "http://127.0.0.1")
+                self.send_header("Access-Control-Allow-Credentials", "true")
+            else:
+                self.send_header("Access-Control-Allow-Origin", "http://127.0.0.1")
+            self.end_headers()
+            self.wfile.write(pdf_bytes)
+            return
+
+        if self.path == "/api/receipt/download":
+            receipt = body.get("receipt")
+            real = ""
+            if receipt:
+                content = json.dumps(receipt, indent=2).encode("utf-8")
+                filename = "vigyan-receipt.rcpt.json"
+            else:
+                file_path = (body.get("file_path") or "").strip()
+                receipt_id = (body.get("id") or body.get("receipt_id") or "").strip()
+                real = _find_receipt_file(file_path, receipt_id) or ""
+                if not real or not os.path.isfile(real):
+                    self._send_cors(404)
+                    self.wfile.write(json.dumps({"error": "Receipt file not found"}).encode("utf-8"))
+                    return
+                with open(real, "rb") as rf:
+                    content = rf.read()
+                filename = os.path.basename(real) or "vigyan-receipt.rcpt.json"
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Content-Length", str(len(content)))
+            origin = self.headers.get("Origin", "")
+            if origin.startswith("http://127.0.0.1:") or origin.startswith("http://localhost:") or not origin:
+                self.send_header("Access-Control-Allow-Origin", origin if origin else "http://127.0.0.1")
+                self.send_header("Access-Control-Allow-Credentials", "true")
+            else:
+                self.send_header("Access-Control-Allow-Origin", "http://127.0.0.1")
+            self.end_headers()
+            self.wfile.write(content)
             return
 
         if self.path.startswith("/api/settings"):

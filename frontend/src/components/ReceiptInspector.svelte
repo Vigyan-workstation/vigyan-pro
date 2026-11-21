@@ -46,36 +46,81 @@
     } catch {}
   }
 
-  function downloadReceipt() {
-    if (!receipt?.filePath) return;
+  async function downloadReceipt() {
+    if (!receipt) return;
     try {
-      const a = document.createElement("a");
-      a.href = `${getAgentHost()}/api/receipt/download?file_path=${encodeURIComponent(receipt.filePath)}&token=${encodeURIComponent(getVigyanToken())}`;
-      a.download = receipt.filePath.split("/").pop() || "receipt.rcpt.json";
-      a.click();
-    } catch {}
+      const host = getAgentHost();
+      const token = getVigyanToken();
+      if (receipt.filePath || receipt.hash) {
+        const query = receipt.filePath 
+          ? `file_path=${encodeURIComponent(receipt.filePath)}` 
+          : `id=${encodeURIComponent(receipt.hash || "")}`;
+        const a = document.createElement("a");
+        a.href = `${host}/api/receipt/download?${query}&token=${encodeURIComponent(token)}`;
+        a.download = (receipt.filePath?.split("/").pop()) || `receipt-${receipt.hash?.replace("sha256:", "").slice(0, 12) || "export"}.rcpt.json`;
+        a.click();
+      } else {
+        const res = await fetch(`${host}/api/receipt/download`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { "X-Vigyan-Token": token } : {})
+          },
+          body: JSON.stringify({ receipt })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `receipt-${receipt.hash?.replace("sha256:", "").slice(0, 12) || "export"}.rcpt.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    } catch (e: any) {
+      console.error("Receipt download failed", e);
+    }
   }
 
   let exportingPdf = $state(false);
   let pdfError = $state<string | null>(null);
 
   async function exportPdf() {
-    if (!receipt?.filePath || exportingPdf) return;
+    if (!receipt || exportingPdf) return;
     exportingPdf = true;
     pdfError = null;
     try {
       const host = getAgentHost();
-      const headers: Record<string, string> = {};
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
       const token = getVigyanToken();
       if (token) headers["X-Vigyan-Token"] = token;
-      const res = await fetch(
-        `${host}/api/receipt/export-pdf?file_path=${encodeURIComponent(receipt.filePath)}`,
-        { headers, signal: AbortSignal.timeout(10_000) }
-      );
+      
+      let res: Response;
+      if (receipt.filePath) {
+        res = await fetch(
+          `${host}/api/receipt/export-pdf?file_path=${encodeURIComponent(receipt.filePath)}&token=${encodeURIComponent(token)}`,
+          { headers, signal: AbortSignal.timeout(10_000) }
+        );
+      } else if (receipt.hash) {
+        res = await fetch(
+          `${host}/api/receipt/export-pdf?id=${encodeURIComponent(receipt.hash)}&token=${encodeURIComponent(token)}`,
+          { headers, signal: AbortSignal.timeout(10_000) }
+        );
+      } else {
+        res = await fetch(
+          `${host}/api/receipt/export-pdf`,
+          {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ receipt }),
+            signal: AbortSignal.timeout(10_000)
+          }
+        );
+      }
       if (!res.ok) throw new Error(res.status === 403 ? "receipt not accessible" : `HTTP ${res.status}`);
       const blob = await res.blob();
       const dispo = res.headers.get("Content-Disposition") || "";
-      const name = dispo.match(/filename="([^"]+)"/)?.[1] || "receipt.pdf";
+      const name = dispo.match(/filename="([^"]+)"/)?.[1] || `receipt-${receipt.hash?.replace("sha256:", "").slice(0, 12) || "export"}.pdf`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -193,21 +238,24 @@
         <button
           type="button"
           onclick={downloadReceipt}
-          class="flex-1 py-1.5 rounded-[var(--r)] text-[10px] font-mono bg-white/[0.04] hover:bg-white/[0.1] text-[var(--text-2)] hover:text-[var(--text)] border border-white/[0.06] transition-all cursor-pointer"
+          disabled={!receipt}
+          class="flex-1 py-1.5 rounded-[var(--r)] text-[10px] font-mono bg-white/[0.04] hover:bg-white/[0.1] text-[var(--text-2)] hover:text-[var(--text)] border border-white/[0.06] transition-all cursor-pointer disabled:opacity-40"
+          title="Download signed receipt JSON (.rcpt.json)"
         >
-          Download .rcpt
+          📥 JSON
         </button>
         <button
           type="button"
           onclick={exportPdf}
-          disabled={exportingPdf || !receipt.filePath}
-          class="flex-1 py-1.5 rounded-[var(--r)] text-[10px] font-mono bg-white/[0.04] hover:bg-white/[0.1] text-[var(--text-2)] hover:text-[var(--text)] border border-white/[0.06] transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-          title="Export this receipt as a self-contained PDF (generated locally)"
+          disabled={exportingPdf || !receipt}
+          class="flex-1 py-1.5 rounded-[var(--r)] text-[10px] font-mono bg-[#38bdf8]/10 hover:bg-[#38bdf8]/20 text-[#38bdf8] border border-[#38bdf8]/25 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
+          title="Export derivation receipt as a watermarked PDF (https://experimentlab.in)"
         >
           {#if exportingPdf}
-            <span class="inline-block w-2.5 h-2.5 border-2 border-[var(--text-3)] border-t-transparent rounded-full animate-spin"></span>
+            <span class="inline-block w-2.5 h-2.5 border-2 border-[#38bdf8] border-t-transparent rounded-full animate-spin"></span>
+            <span>Exporting…</span>
           {:else}
-            Export PDF
+            <span>📄 PDF</span>
           {/if}
         </button>
       </div>

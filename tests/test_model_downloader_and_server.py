@@ -199,3 +199,47 @@ def test_compress_conversation_history_multimodal_safe():
     assert compressed[-1]["role"] == "assistant"
 
 
+def test_receipt_api_endpoints():
+    """Verify receipt download, PDF export, and in-memory export endpoints."""
+    from bridge_server import start_neuro_symbolic_bridge_server, _SESSION_TOKEN
+    import derivation_receipt
+    port = start_neuro_symbolic_bridge_server(port=9185)
+    assert port is not None
+
+    sample_receipt = derivation_receipt.generate_derivation_receipt(
+        question="integrate x**2",
+        expression="x**2",
+        exact_result="x**3/3",
+        latex_result="\\frac{x^3}{3}",
+        status="verified",
+    )
+
+    # Test POST /api/receipt/export-pdf with in-memory receipt
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/receipt/export-pdf",
+        data=json.dumps({"receipt": sample_receipt}).encode("utf-8"),
+        headers={"Content-Type": "application/json", "X-Vigyan-Token": _SESSION_TOKEN}
+    )
+    with urllib.request.urlopen(req) as resp:
+        assert resp.status == 200
+        assert resp.headers.get("Content-Type") == "application/pdf"
+        assert "attachment" in resp.headers.get("Content-Disposition", "")
+        pdf_bytes = resp.read()
+        assert pdf_bytes.startswith(b"%PDF-1.4")
+        assert b"https://experimentlab.in" in pdf_bytes
+
+    # Test POST /api/receipt/download with in-memory receipt
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/receipt/download",
+        data=json.dumps({"receipt": sample_receipt}).encode("utf-8"),
+        headers={"Content-Type": "application/json", "X-Vigyan-Token": _SESSION_TOKEN}
+    )
+    with urllib.request.urlopen(req) as resp:
+        assert resp.status == 200
+        assert resp.headers.get("Content-Type") == "application/json"
+        assert "attachment" in resp.headers.get("Content-Disposition", "")
+        rcpt_json = json.loads(resp.read().decode("utf-8"))
+        assert rcpt_json["id"] == sample_receipt["id"]
+
+
+

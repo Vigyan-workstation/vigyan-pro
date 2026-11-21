@@ -85,6 +85,11 @@ class TestReceiptPdf(unittest.TestCase):
         pdf = receipt_to_pdf({"id": "", "derivation": []})
         self.assertTrue(pdf.startswith(b"%PDF-1.4"))
 
+    def test_watermark_branding_present(self):
+        pdf = receipt_to_pdf(_sample_receipt())
+        self.assertIn(b"https://experimentlab.in", pdf)
+        self.assertIn(b"Vigyan Pro Workstation", pdf)
+
 
 class TestSwapContextGovernance(unittest.TestCase):
     def _make_sup(self):

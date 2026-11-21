@@ -4,6 +4,7 @@
   import AttachmentCard from "./AttachmentCard.svelte";
   import InlineArtifactPill from "./InlineArtifactPill.svelte";
   import ReceiptBadge from "./ReceiptBadge.svelte";
+  import { getAgentHost, getVigyanToken } from "../lib/ollama";
   import type { ToolResult } from "../lib/ollama";
   import type { Attachment, Digest, ReceiptStatus, ReceiptMeta } from "../lib/chatStore.svelte";
   import type { Artifact } from "../lib/artifactStore.svelte";
@@ -81,6 +82,89 @@
         copiedLatex = false;
       }, 1500);
     } catch {}
+  }
+
+  let downloadingPdf = $state(false);
+
+  async function handleDownloadPdf() {
+    if (!receiptMeta || downloadingPdf) return;
+    downloadingPdf = true;
+    try {
+      const host = getAgentHost();
+      const token = getVigyanToken();
+      let res: Response;
+      if (receiptMeta.filePath) {
+        res = await fetch(
+          `${host}/api/receipt/export-pdf?file_path=${encodeURIComponent(receiptMeta.filePath)}&token=${encodeURIComponent(token)}`,
+          { signal: AbortSignal.timeout(10_000) }
+        );
+      } else if (receiptMeta.hash) {
+        res = await fetch(
+          `${host}/api/receipt/export-pdf?id=${encodeURIComponent(receiptMeta.hash)}&token=${encodeURIComponent(token)}`,
+          { signal: AbortSignal.timeout(10_000) }
+        );
+      } else {
+        res = await fetch(`${host}/api/receipt/export-pdf`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { "X-Vigyan-Token": token } : {})
+          },
+          body: JSON.stringify({ receipt: receiptMeta }),
+          signal: AbortSignal.timeout(10_000)
+        });
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const dispo = res.headers.get("Content-Disposition") || "";
+      const name = dispo.match(/filename="([^"]+)"/)?.[1] || `receipt-${receiptMeta.hash?.replace("sha256:", "").slice(0, 12) || "export"}.pdf`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e: any) {
+      console.error("PDF download failed", e);
+    } finally {
+      downloadingPdf = false;
+    }
+  }
+
+  async function handleDownloadJson() {
+    if (!receiptMeta) return;
+    try {
+      const host = getAgentHost();
+      const token = getVigyanToken();
+      if (receiptMeta.filePath || receiptMeta.hash) {
+        const query = receiptMeta.filePath 
+          ? `file_path=${encodeURIComponent(receiptMeta.filePath)}` 
+          : `id=${encodeURIComponent(receiptMeta.hash || "")}`;
+        const a = document.createElement("a");
+        a.href = `${host}/api/receipt/download?${query}&token=${encodeURIComponent(token)}`;
+        a.download = (receiptMeta.filePath?.split("/").pop()) || `receipt-${receiptMeta.hash?.replace("sha256:", "").slice(0, 12) || "export"}.rcpt.json`;
+        a.click();
+      } else {
+        const res = await fetch(`${host}/api/receipt/download`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { "X-Vigyan-Token": token } : {})
+          },
+          body: JSON.stringify({ receipt: receiptMeta })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `receipt-${receiptMeta.hash?.replace("sha256:", "").slice(0, 12) || "export"}.rcpt.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    } catch (e: any) {
+      console.error("JSON download failed", e);
+    }
   }
 
   // Render math in assistant messages
@@ -185,13 +269,37 @@
         <div class="prose-vigyan text-[14px] select-text">{@html rendered}{#if streaming}<span class="animate-blink text-white ml-1 drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]">▋</span>{/if}</div>
       {/if}
 
-      <!-- CAS Verification Badge -->
+      <!-- CAS Verification Badge & Quick Export Actions -->
       {#if !isUser && receiptStatus}
-        <div class="mt-2.5 flex items-center gap-2">
+        <div class="mt-2.5 flex items-center flex-wrap gap-2">
           <ReceiptBadge
             status={receiptStatus}
             onClick={() => receiptMeta && onReceiptClick?.(receiptMeta)}
           />
+          {#if receiptMeta}
+            <button
+              type="button"
+              onclick={handleDownloadPdf}
+              disabled={downloadingPdf}
+              title="Export derivation receipt as a watermarked PDF (https://experimentlab.in)"
+              class="px-2 py-0.5 rounded text-[10px] font-mono bg-[#38bdf8]/10 hover:bg-[#38bdf8]/20 text-[#38bdf8] border border-[#38bdf8]/25 transition-all cursor-pointer flex items-center gap-1 disabled:opacity-40"
+            >
+              {#if downloadingPdf}
+                <span class="inline-block w-2.5 h-2.5 border-2 border-[#38bdf8] border-t-transparent rounded-full animate-spin"></span>
+                <span>Exporting…</span>
+              {:else}
+                <span>📄 PDF</span>
+              {/if}
+            </button>
+            <button
+              type="button"
+              onclick={handleDownloadJson}
+              title="Download signed derivation receipt JSON (.rcpt.json)"
+              class="px-2 py-0.5 rounded text-[10px] font-mono bg-white/[0.04] hover:bg-white/[0.1] text-[var(--text-2)] hover:text-white border border-white/[0.08] transition-all cursor-pointer"
+            >
+              📥 JSON
+            </button>
+          {/if}
         </div>
       {/if}
     {/if}
@@ -221,6 +329,29 @@
             class="px-2 py-0.5 rounded bg-white/[0.04] hover:bg-[#10b981]/20 hover:text-[#10b981] hover:border-[#10b981]/30 border border-white/[0.08] transition-colors cursor-pointer text-[10px] font-mono"
           >
             {copiedLatex ? "LaTeX Copied" : "Copy LaTeX"}
+          </button>
+        {/if}
+        {#if !isUser && receiptMeta}
+          <button
+            type="button"
+            onclick={handleDownloadPdf}
+            disabled={downloadingPdf}
+            title="Download watermarked receipt PDF"
+            class="px-2 py-0.5 rounded bg-[#38bdf8]/10 hover:bg-[#38bdf8]/20 text-[#38bdf8] hover:border-[#38bdf8]/40 border border-[#38bdf8]/20 transition-colors cursor-pointer text-[10px] font-mono flex items-center gap-1 disabled:opacity-40"
+          >
+            {#if downloadingPdf}
+              <span class="inline-block w-2 h-2 border border-[#38bdf8] border-t-transparent rounded-full animate-spin"></span>
+            {:else}
+              <span>📄 PDF</span>
+            {/if}
+          </button>
+          <button
+            type="button"
+            onclick={handleDownloadJson}
+            title="Download signed receipt JSON (.rcpt.json)"
+            class="px-2 py-0.5 rounded bg-white/[0.04] hover:bg-white/[0.1] hover:text-white border border-white/[0.08] transition-colors cursor-pointer text-[10px] font-mono"
+          >
+            📥 JSON
           </button>
         {/if}
         {#if canTrimPrior && onTrimPrior}
