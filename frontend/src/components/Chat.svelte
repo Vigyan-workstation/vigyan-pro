@@ -84,17 +84,55 @@
     return Math.random().toString(36).slice(2, 10);
   }
 
+  let touchStartY = 0;
+
   function scrollToBottom(force = false) {
     if (!force && userScrolledUp) return;
-    requestAnimationFrame(() => {
-      if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
-    });
+    if (scrollEl) {
+      scrollEl.scrollTop = scrollEl.scrollHeight;
+    }
+  }
+
+  function onUserWheel(e: WheelEvent) {
+    if (!scrollEl) return;
+    if (e.deltaY < 0) {
+      // User explicitly scrolled upward
+      userScrolledUp = true;
+    } else if (e.deltaY > 0) {
+      const distFromBottom = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
+      if (distFromBottom <= 30) {
+        userScrolledUp = false;
+      }
+    }
+  }
+
+  function onUserTouchStart(e: TouchEvent) {
+    if (e.touches && e.touches.length > 0) {
+      touchStartY = e.touches[0].clientY;
+    }
+  }
+
+  function onUserTouchMove(e: TouchEvent) {
+    if (!scrollEl || !e.touches || e.touches.length === 0) return;
+    const currentY = e.touches[0].clientY;
+    if (currentY > touchStartY + 15) {
+      // Swiping down (viewing older messages above)
+      userScrolledUp = true;
+    } else if (currentY < touchStartY - 15) {
+      const distFromBottom = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
+      if (distFromBottom <= 30) {
+        userScrolledUp = false;
+      }
+    }
   }
 
   function onScrollEvent() {
     if (!scrollEl) return;
     const distFromBottom = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
-    userScrolledUp = distFromBottom > 80;
+    // Re-engage auto-scroll when near bottom
+    if (distFromBottom <= 20) {
+      userScrolledUp = false;
+    }
   }
 
   function synthesizeArtifactIfMath(msgIndex: number, userPrompt: string, receipt: any = null) {
@@ -327,8 +365,13 @@
   <!-- Centered Message Canvas (768px reading container) -->
   <div
     bind:this={scrollEl}
-    class="flex-1 overflow-y-auto overscroll-contain px-4 py-6 scroll-smooth"
+    role="region"
+    aria-label="Conversation stream"
+    class="flex-1 overflow-y-auto overscroll-contain px-4 py-6"
     onscroll={onScrollEvent}
+    onwheel={onUserWheel}
+    ontouchstart={onUserTouchStart}
+    ontouchmove={onUserTouchMove}
     style="scrollbar-width: none;"
   >
     <div class="max-w-[768px] mx-auto w-full flex flex-col gap-4">
@@ -545,6 +588,18 @@
                 </button>
               {/if}
             </div>
+          </div>
+        {/if}
+
+        {#if userScrolledUp && isStreaming}
+          <div class="w-full flex justify-center mb-2">
+            <button
+              onclick={() => { userScrolledUp = false; scrollToBottom(true); }}
+              class="px-3.5 py-1.5 rounded-full bg-white text-black text-xs font-mono font-medium shadow-2xl flex items-center gap-1.5 hover:bg-neutral-200 transition-all cursor-pointer animate-bounce z-30"
+              title="Jump to latest generation"
+            >
+              <span>↓ Live output streaming • Jump to bottom</span>
+            </button>
           </div>
         {/if}
 

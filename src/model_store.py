@@ -34,13 +34,13 @@ SOVEREIGN_PRODUCTION_MODELS = [
         "short_label": "4B Daily",
         "filename": "gemma-4-e4b-qat-q4-0.gguf",
         "dest_filename": "gemma-4-e4b-qat-q4-0.gguf",
-        "size_bytes": 2684354560,
-        "size_formatted": "2.5 GB",
+        "size_bytes": 5154941280,
+        "size_formatted": "5.15 GB",
         "ram_required_gb": 5.0,
         "ctx_size": 131072,
         "domain": "Fast STEM, Calculus & Exact Symbolic Mathematics",
-        "hf_url": "https://huggingface.co/Experimentlab/Vigyan-Models-GGUF/resolve/main/gemma-4-e4b-qat-q4-0.gguf?download=true",
-        "hf_repo": "Experimentlab/Vigyan-Models-GGUF",
+        "hf_url": "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/main/gemma-4-E4B_q4_0-it.gguf?download=true",
+        "hf_repo": "google/gemma-4-E4B-it-qat-q4_0-gguf",
         "template": "gemma4",
         "stop": ["<end_of_turn>"]
     },
@@ -51,12 +51,12 @@ SOVEREIGN_PRODUCTION_MODELS = [
         "short_label": "7B Production",
         "filename": "vigyan-7b-quad-master-q4_k_m.gguf",
         "dest_filename": "vigyan-7b-quad-master-q4_k_m.gguf",
-        "size_bytes": 4467000000,
-        "size_formatted": "4.16 GB",
+        "size_bytes": 4472019520,
+        "size_formatted": "4.47 GB",
         "ram_required_gb": 8.0,
         "ctx_size": 4096,
         "domain": "Doctoral Proofs, Complex Engineering & Physical Science",
-        "hf_url": "https://huggingface.co/Experimentlab/Vigyan-Models-GGUF/resolve/main/vigyan-7b-quad-master-q4_k_m.gguf?download=true",
+        "hf_url": "https://huggingface.co/Experimentlab/Vigyan-Models-GGUF/resolve/main/vigyan-7b-stem-q4_k_m.gguf?download=true",
         "hf_repo": "Experimentlab/Vigyan-Models-GGUF",
         "template": "olmo2",
         "stop": ["<|im_end|>"]
@@ -68,13 +68,13 @@ SOVEREIGN_PRODUCTION_MODELS = [
         "short_label": "12B Advanced",
         "filename": "gemma-4-12b-qat-q4-0.gguf",
         "dest_filename": "gemma-4-12b-qat-q4-0.gguf",
-        "size_bytes": 7193182208,
-        "size_formatted": "6.7 GB",
+        "size_bytes": 6975879296,
+        "size_formatted": "6.98 GB",
         "ram_required_gb": 13.4,
         "ctx_size": 262144,
         "domain": "Frontier Step-by-Step Reasoning & Quantum Physics",
-        "hf_url": "https://huggingface.co/Experimentlab/Vigyan-Models-GGUF/resolve/main/gemma-4-12b-qat-q4-0.gguf?download=true",
-        "hf_repo": "Experimentlab/Vigyan-Models-GGUF",
+        "hf_url": "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/main/gemma-4-12b-it-qat-q4_0.gguf?download=true",
+        "hf_repo": "google/gemma-4-12B-it-qat-q4_0-gguf",
         "template": "gemma4",
         "stop": ["<end_of_turn>"]
     }
@@ -153,9 +153,9 @@ def _build_model_candidates(filename: str) -> List[str]:
             cands.append(p)
     return cands
 ALLOWED_SOVEREIGN_MODELS = {
-    "gemma-4-e4b-qat-q4-0.gguf",           # 4B Daily (Gemma 4 E4B)
-    "vigyan-7b-quad-master-q4_k_m.gguf",    # 7B Production
-    "gemma-4-12b-qat-q4-0.gguf"             # 12B Advanced
+    "gemma-4-e4b-qat-q4-0.gguf",             # 4B Daily (Gemma 4 E4B)
+    "vigyan-7b-quad-master-q4_k_m.gguf",     # 7B Production
+    "gemma-4-12b-qat-q4-0.gguf"              # 12B Advanced
 }
 MODELS_CATALOG = {
     "gemma:4b": SOVEREIGN_PRODUCTION_MODELS[0],
@@ -166,7 +166,7 @@ MODELS_CATALOG = {
     "vigyan:7b": SOVEREIGN_PRODUCTION_MODELS[1],
     "7b": SOVEREIGN_PRODUCTION_MODELS[1],
     "vigyan-7b": SOVEREIGN_PRODUCTION_MODELS[1],
-    "vigyan-7b-quad-master-q4_k_m": SOVEREIGN_PRODUCTION_MODELS[1],
+    "vigyan-7b-quad-master-q4_k_m.gguf": SOVEREIGN_PRODUCTION_MODELS[1],
     "gemma:12b": SOVEREIGN_PRODUCTION_MODELS[2],
     "gemma4:12b": SOVEREIGN_PRODUCTION_MODELS[2],
     "12b": SOVEREIGN_PRODUCTION_MODELS[2],
