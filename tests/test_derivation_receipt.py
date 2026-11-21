@@ -103,6 +103,37 @@ class TestDerivationReceipt(unittest.TestCase):
         self.assertEqual(len(audit["audit_steps"]), 1)
         self.assertTrue(audit["audit_steps"][0]["is_equivalent"])
 
+    def test_receipt_unable_to_check_status(self):
+        r = dr.generate_derivation_receipt(
+            question="non-elementary integral",
+            expression="integrate(exp(x**3), x)",
+            exact_result="Unable to verify",
+            latex_result="",
+            status="unable_to_check",
+            cas_error="No closed form representation in elementary functions",
+            planner_model="gemma:4b"
+        )
+        self.assertEqual(r["status"], "unable_to_check")
+        self.assertEqual(r["verification"]["status"], "UNABLE_TO_CHECK")
+        ok, msg, audit = dr.verify_derivation_receipt(r)
+        self.assertTrue(ok)
+        self.assertEqual(audit.get("status"), "unable_to_check")
+
+    def test_receipt_unverified_heuristic_status(self):
+        r = dr.generate_derivation_receipt(
+            question="explain quantum superposition",
+            expression="superposition_heuristic",
+            exact_result="N/A",
+            latex_result="",
+            status="unverified",
+            planner_model="gemma:4b"
+        )
+        self.assertEqual(r["status"], "unverified")
+        self.assertEqual(r["verification"]["status"], "UNVERIFIED")
+        ok, msg, audit = dr.verify_derivation_receipt(r)
+        self.assertTrue(ok)
+        self.assertEqual(audit.get("status"), "unverified")
+
 
 if __name__ == "__main__":
     unittest.main()

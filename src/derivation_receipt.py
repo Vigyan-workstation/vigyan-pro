@@ -131,6 +131,8 @@ def generate_derivation_receipt(
     units_check: str = "passed (dimensional analysis)",
     seed: int = 42,
     temperature: float = 0.0,
+    status: str = "verified",
+    cas_error: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Creates a signed, hash-verifiable Derivation Receipt conforming to
@@ -167,10 +169,19 @@ def generate_derivation_receipt(
     if not model_hash:
         model_hash = hashlib.sha256(planner_model.encode("utf-8")).hexdigest()[:16]
 
+    v_status = "PASSED" if status == "verified" else ("UNABLE_TO_CHECK" if status == "unable_to_check" else "UNVERIFIED")
+    v_sym = (
+        f"passed (SymPy CAS {sympy_version} exact evaluation)"
+        if status == "verified"
+        else (f"unable to check: {cas_error}" if status == "unable_to_check" else "unverified: LLM heuristic without formal CAS proof")
+    )
+    v_residual = "0.000e+00" if status == "verified" else "N/A"
+
     body = {
         "receipt_version": RECEIPT_VERSION,
         "created_at": created_at,
         "question": question.strip(),
+        "status": status,
         "planner": {
             "model": planner_model,
             "quant": quant,
@@ -186,10 +197,10 @@ def generate_derivation_receipt(
         },
         "derivation": steps,
         "verification": {
-            "status": "PASSED",
-            "symbolic": f"passed (SymPy CAS {sympy_version} exact evaluation)",
+            "status": v_status,
+            "symbolic": v_sym,
             "units": units_check,
-            "residual_error": "0.000e+00"
+            "residual_error": v_residual
         },
         "assumptions": assumptions,
         "data_sources": ["deterministic-local-cas"],
@@ -269,6 +280,15 @@ def verify_derivation_receipt(receipt: Dict[str, Any]) -> Tuple[bool, str, Dict[
     derivation = receipt.get("derivation", [])
     if not derivation:
         return False, "Receipt contains no derivation steps to verify", {}
+
+    if receipt.get("status") in ("unable_to_check", "unverified") or receipt.get("verification", {}).get("status") in ("UNABLE_TO_CHECK", "UNVERIFIED"):
+        return True, f"Receipt cryptographic integrity verified. Status: {receipt.get('status', 'unable_to_check')} ({receipt.get('verification', {}).get('symbolic')})", {
+            "receipt_id": receipt_id,
+            "status": receipt.get("status", "unable_to_check"),
+            "planner_model": receipt.get("planner", {}).get("model"),
+            "signature_status": sig_note,
+            "audit_steps": []
+        }
 
     audit_steps = []
     for s in derivation:

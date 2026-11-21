@@ -124,6 +124,18 @@
           {receipt.exactAnalytical || "—"}
         </dd>
 
+        <dt class="text-[var(--text-3)] font-mono pt-0.5">Status</dt>
+        <dd class="text-[10px] font-mono py-0.5">
+          <span class="px-1.5 py-0.5 rounded {receipt.status === 'unable_to_check' ? 'bg-white/10 text-neutral-300 border border-white/20' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'}">
+            {receipt.status === 'unable_to_check' ? 'Unable to Check' : 'CAS Verified'}
+          </span>
+        </dd>
+
+        {#if receipt.casReason}
+          <dt class="text-[var(--text-3)] font-mono pt-0.5">CAS Note</dt>
+          <dd class="text-[10px] text-neutral-300 py-0.5 select-text font-mono leading-relaxed bg-white/[0.02] p-1 rounded border border-white/5">{receipt.casReason}</dd>
+        {/if}
+
         <dt class="text-[var(--text-3)] font-mono pt-0.5">SymPy</dt>
         <dd class="text-[var(--text)] font-mono py-0.5 select-text">{receipt.sympyVersion || "—"}</dd>
 

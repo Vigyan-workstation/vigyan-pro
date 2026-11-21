@@ -291,10 +291,8 @@
           scrollToBottom();
         } else if (chunk.type === "receipt_ready") {
           pendingReceipt = chunk.receiptData;
-          const signed = !!(pendingReceipt && pendingReceipt.signature && pendingReceipt.signature.value);
-          const residual = pendingReceipt?.derivation?.[0]?.residual_error;
-          const isVerified = signed && (residual === undefined || residual <= 1e-10);
-          chatStore.messages[idx].receiptStatus = isVerified ? "verified" : (signed ? "unable_to_check" : "unverified");
+          const status = (pendingReceipt?.status as import("../lib/chatStore.svelte").ReceiptStatus) || (pendingReceipt?.verification?.status === "PASSED" ? "verified" : (pendingReceipt?.verification?.status === "UNABLE_TO_CHECK" ? "unable_to_check" : "unverified"));
+          chatStore.messages[idx].receiptStatus = status;
           chatStore.messages[idx].receiptMeta = {
             hash: pendingReceipt?.id,
             sympyVersion: pendingReceipt?.toolchain?.sympy,
@@ -302,6 +300,9 @@
             modelName: pendingReceipt?.planner?.model,
             timestamp: pendingReceipt?.created_at,
             exactAnalytical: pendingReceipt?.derivation?.[0]?.exact_analytical,
+            status: status,
+            casReason: pendingReceipt?.cas_reason,
+            residual: pendingReceipt?.residual,
           };
           onReceiptReady?.(chatStore.messages[idx].receiptMeta!);
           scrollToBottom();
@@ -318,6 +319,9 @@
         } else if (chunk.type === "done" || chunk.type === "error") {
           chatStore.messages[idx].thinkingDone = true;
           chatStore.messages[idx].streaming = false;
+          if (!chatStore.messages[idx].receiptStatus) {
+            chatStore.messages[idx].receiptStatus = "unverified";
+          }
           if (chunk.type === "error") {
             chatStore.messages[idx].content = chunk.text || "Unable to reach local intelligence engine. Please check that a model is installed in Models (Cmd+M).";
           }

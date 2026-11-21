@@ -671,3 +671,49 @@ def evaluate_plot(
             ]
         }
     }
+
+
+def clean_latex_to_math(expr_str: str) -> str:
+    """Normalize LaTeX formula representations to valid SymPy evaluable syntax."""
+    s = (expr_str or "").strip()
+    s = re.sub(r"\\frac\{([^\}]+)\}\{([^\}]+)\}", r"((\1)/(\2))", s)
+    s = re.sub(r"\\sqrt\{([^\}]+)\}", r"sqrt(\1)", s)
+    s = s.replace(r"\cdot", "*").replace(r"\times", "*")
+    s = s.replace(r"\pi", "pi").replace(r"\infty", "oo")
+    for fn in ("sin", "cos", "tan", "sinh", "cosh", "tanh", "exp", "log", "ln"):
+        s = s.replace("\\" + fn, fn)
+    s = s.replace(r"\left", "").replace(r"\right", "")
+    s = s.replace("{", "(").replace("}", ")")
+    s = s.replace("^", "**")
+    return s.strip()
+
+
+def extract_equations_from_text(text: str) -> list:
+    """Scan LLM response prose for candidate mathematical equations and expressions."""
+    if not text:
+        return []
+    candidates = []
+    seen = set()
+
+    # 1. LaTeX display blocks $$...$$
+    for m in re.finditer(r"\$\$([^\$]+)\$\$", text, re.DOTALL):
+        c = m.group(1).strip()
+        if c and len(c) < 200 and c not in seen:
+            seen.add(c)
+            candidates.append(c)
+
+    # 2. LaTeX \[ ... \]
+    for m in re.finditer(r"\\\[(.*?)\\\]", text, re.DOTALL):
+        c = m.group(1).strip()
+        if c and len(c) < 200 and c not in seen:
+            seen.add(c)
+            candidates.append(c)
+
+    # 3. Explicit equality lines e.g. x = 4, y = 3*x + 2
+    for m in re.finditer(r"(?:^|\n)\s*([a-zA-Z]\s*=\s*[\w\+\-\*\/\^\(\)\.\s]+)(?:\n|$)", text):
+        c = m.group(1).strip()
+        if len(c) >= 3 and any(op in c for op in ("+", "-", "*", "/", "^")) and c not in seen:
+            seen.add(c)
+            candidates.append(c)
+
+    return candidates

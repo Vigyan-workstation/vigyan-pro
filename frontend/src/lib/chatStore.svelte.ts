@@ -16,6 +16,8 @@ export interface ReceiptMeta {
   filePath?: string;
   exactAnalytical?: string;
   modelName?: string;
+  status?: ReceiptStatus;
+  casReason?: string;
 }
 
 export interface Attachment {
