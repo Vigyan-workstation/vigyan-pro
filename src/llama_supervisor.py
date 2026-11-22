@@ -26,13 +26,8 @@ logger = logging.getLogger(__name__)
 # Direct loopback opener to bypass any ambient HTTP_PROXY / http_proxy settings for loopback endpoints
 _DIRECT_LOOPBACK_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-# Whitelist of strictly authorized production models
-ALLOWED_SOVEREIGN_MODELS = {
-    "gemma-4-e4b-qat-q4-0.gguf",             # Daily STEM (4B)
-    "vigyan-gen4-7b-q4_k_m.gguf",            # Vigyan Gen 4 7B Production
-    "vigyan-7b-quad-master-q4_k_m.gguf",     # Production STEM (7B legacy)
-    "gemma-4-12b-qat-q4-0.gguf"              # Advanced Reasoning (12B)
-}
+# Whitelist of strictly authorized production models (imported from sovereign catalog)
+from model_store import ALLOWED_SOVEREIGN_MODELS
 
 _LIBC = None
 if sys.platform.startswith("linux"):
@@ -578,6 +573,17 @@ class LlamaServerSupervisor:
             logger.info("llama-server is already healthy on %s:%s", self._host, self._port)
             return False
 
+        # Ensure target port is released before spawning to avoid EADDRINUSE collisions
+        deadline = time.monotonic() + 1.5
+        while time.monotonic() < deadline:
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    s.bind((self._host, self._port))
+                    break
+            except OSError:
+                time.sleep(0.05)
+
         command = self.build_command()
         if self._die_with_parent:
             command = _with_parent_death_signal(command)
@@ -756,16 +762,24 @@ class LlamaServerSupervisor:
 
         # Memory Sentinel Check: protect low-RAM hosts from OOM lockups.
         # Gate on estimated requirement (catalog ram_required_gb, else 1.5x
-        # file size) versus 85% of currently available RAM.
+        # file size) versus projected available RAM (accounting for memory reclaimed from old process).
         try:
             size_gb = os.path.getsize(target) / (1024 ** 3)
             avail_ram = get_available_memory_gb()
-            hw = detect_hardware_profile()
+            reclaimable_ram = 0.0
+            if self._process is not None and self._process.poll() is None:
+                try:
+                    import psutil
+                    reclaimable_ram = psutil.Process(self._process.pid).memory_info().rss / (1024 ** 3)
+                except Exception:
+                    reclaimable_ram = size_gb * 0.85
+
             req_ram = self._catalog_ram_required(target, size_gb)
-            if req_ram > avail_ram * 0.85:
+            projected_avail = avail_ram + reclaimable_ram
+            if req_ram > projected_avail * 0.90:
                 logger.warning(
-                    "Memory Sentinel blocked swap: %s needs ~%.2f GB RAM, only %.2f GB available.",
-                    os.path.basename(target), req_ram, avail_ram
+                    "Memory Sentinel blocked swap: %s needs ~%.2f GB RAM, projected available is %.2f GB.",
+                    os.path.basename(target), req_ram, projected_avail
                 )
                 return False
         except Exception:

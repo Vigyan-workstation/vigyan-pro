@@ -1,5 +1,5 @@
 """
-Vigyan Pro Workstation — Model Catalog, Config & Download Manager (v5.0.8)
+Vigyan Pro Workstation — Model Catalog, Config & Download Manager (v6.0.0)
 Split from launch_desktop.py: the sovereign model vault (catalog, resolver,
 downloader with host whitelist), user config, and storage statistics.
 """
@@ -23,15 +23,54 @@ logger = logging.getLogger("vigyan.desktop")
 
 import runtime
 
-# ---- Sovereign production model registry (moved from launch_desktop) ----
-# v5.0.8 Free Tier fleet: three Apache 2.0 models, downloaded directly from
-# Hugging Face. Update hf_url/hf_repo to the final publishing repos.
+# ---- Sovereign production model registry (v6.0.0) ----
+# Curated 7 Plug-and-Play Sovereign Instruments:
+# 100% Western Open Science, European Open Science & Indian Sovereign Research.
+# Zero Chinese model lineage. Zero license traps.
 SOVEREIGN_PRODUCTION_MODELS = [
     {
+        "id": "olmoe-1b-7b",
+        "name": "OLMoE Ultra Speed (1-7B MoE)",
+        "tag": "olmoe:1-7b",
+        "short_label": "1-7B MoE",
+        "filename": "olmoe-1b-7b-0924-instruct-q4_k_m.gguf",
+        "dest_filename": "olmoe-1b-7b-0924-instruct-q4_k_m.gguf",
+        "size_bytes": 4467389440,
+        "size_formatted": "4.16 GB",
+        "ram_required_gb": 2.5,
+        "ctx_size": 4096,
+        "domain": "Ultra-Fast STEM Math & Low-Latency Sparse Compute (80+ tok/s)",
+        "hf_url": "https://huggingface.co/allenai/OLMoE-1B-7B-0924-Instruct-GGUF/resolve/main/olmoe-1b-7b-0924-instruct-q4_k_m.gguf?download=true",
+        "hf_repo": "allenai/OLMoE-1B-7B-0924-Instruct-GGUF",
+        "license": "apache-2.0",
+        "license_label": "Apache 2.0",
+        "template": "olmoe",
+        "stop": ["<|endoftext|>", "<|im_end|>"]
+    },
+    {
+        "id": "vigyan-7b",
+        "name": "Vigyan Gen 4 Flagship (7B)",
+        "tag": "vigyan:7b",
+        "short_label": "Gen 4 7B",
+        "filename": "vigyan-gen4-7b-q4_k_m.gguf",
+        "dest_filename": "vigyan-gen4-7b-q4_k_m.gguf",
+        "size_bytes": 4472019520,
+        "size_formatted": "4.47 GB",
+        "ram_required_gb": 6.5,
+        "ctx_size": 4096,
+        "domain": "Doctoral Proofs, Complex Engineering & Exact SymPy AST Physics",
+        "hf_url": "https://huggingface.co/Experimentlab/Vigyan-Models-GGUF/resolve/main/vigyan-gen4-7b-q4_k_m.gguf?download=true",
+        "hf_repo": "Experimentlab/Vigyan-Models-GGUF",
+        "license": "personal-free",
+        "license_label": "Free for Personal Use",
+        "template": "olmo2",
+        "stop": ["<|im_end|>", "<|endoftext|>"]
+    },
+    {
         "id": "gemma-4-e4b",
-        "name": "Gemma 4 E4B Daily",
+        "name": "Vigyan Instant (Gemma 4B)",
         "tag": "gemma:4b",
-        "short_label": "4B Daily",
+        "short_label": "Gemma 4B",
         "filename": "gemma-4-e4b-qat-q4-0.gguf",
         "dest_filename": "gemma-4-e4b-qat-q4-0.gguf",
         "size_bytes": 5154941280,
@@ -41,31 +80,16 @@ SOVEREIGN_PRODUCTION_MODELS = [
         "domain": "Fast STEM, Calculus & Exact Symbolic Mathematics",
         "hf_url": "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/main/gemma-4-E4B_q4_0-it.gguf?download=true",
         "hf_repo": "google/gemma-4-E4B-it-qat-q4_0-gguf",
+        "license": "apache-2.0",
+        "license_label": "Apache 2.0",
         "template": "gemma4",
         "stop": ["<end_of_turn>"]
     },
     {
-        "id": "vigyan-7b",
-        "name": "Vigyan Gen 4 7B Production",
-        "tag": "vigyan:7b",
-        "short_label": "Gen 4 7B",
-        "filename": "vigyan-gen4-7b-q4_k_m.gguf",
-        "dest_filename": "vigyan-gen4-7b-q4_k_m.gguf",
-        "size_bytes": 4472019520,
-        "size_formatted": "4.47 GB",
-        "ram_required_gb": 8.0,
-        "ctx_size": 4096,
-        "domain": "Doctoral Proofs, Complex Engineering & Physical Science (Gen 4)",
-        "hf_url": "https://huggingface.co/Experimentlab/Vigyan-Models-GGUF/resolve/main/vigyan-gen4-7b-q4_k_m.gguf?download=true",
-        "hf_repo": "Experimentlab/Vigyan-Models-GGUF",
-        "template": "olmo2",
-        "stop": ["<|im_end|>"]
-    },
-    {
         "id": "gemma-4-12b",
-        "name": "Gemma 4 12B Advanced",
+        "name": "Gemma Advanced (12B)",
         "tag": "gemma:12b",
-        "short_label": "12B Advanced",
+        "short_label": "Gemma 12B",
         "filename": "gemma-4-12b-qat-q4-0.gguf",
         "dest_filename": "gemma-4-12b-qat-q4-0.gguf",
         "size_bytes": 6975879296,
@@ -75,6 +99,65 @@ SOVEREIGN_PRODUCTION_MODELS = [
         "domain": "Frontier Step-by-Step Reasoning & Quantum Physics",
         "hf_url": "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/main/gemma-4-12b-it-qat-q4_0.gguf?download=true",
         "hf_repo": "google/gemma-4-12B-it-qat-q4_0-gguf",
+        "license": "apache-2.0",
+        "license_label": "Apache 2.0",
+        "template": "gemma4",
+        "stop": ["<end_of_turn>"]
+    },
+    {
+        "id": "biomistral-7b",
+        "name": "BioMistral Medical & BioMed (7B)",
+        "tag": "biomistral:7b",
+        "short_label": "BioMed 7B",
+        "filename": "BioMistral-7B.Q4_K_M.gguf",
+        "dest_filename": "BioMistral-7B.Q4_K_M.gguf",
+        "size_bytes": 4368438912,
+        "size_formatted": "4.37 GB",
+        "ram_required_gb": 7.5,
+        "ctx_size": 8192,
+        "domain": "Clinical Diagnostics, Pharmacology, Molecular Biology & PubMed",
+        "hf_url": "https://huggingface.co/MaziyarPanahi/BioMistral-7B-GGUF/resolve/main/BioMistral-7B.Q4_K_M.gguf?download=true",
+        "hf_repo": "MaziyarPanahi/BioMistral-7B-GGUF",
+        "license": "apache-2.0",
+        "license_label": "Apache 2.0",
+        "template": "mistral",
+        "stop": ["</s>", "[INST]"]
+    },
+    {
+        "id": "olmo-2-7b",
+        "name": "OLMo 2 Open Science (7B)",
+        "tag": "olmo:7b",
+        "short_label": "OLMo 7B",
+        "filename": "olmo-2-1124-7b-q4_k_m.gguf",
+        "dest_filename": "olmo-2-1124-7b-q4_k_m.gguf",
+        "size_bytes": 4472019520,
+        "size_formatted": "4.47 GB",
+        "ram_required_gb": 8.0,
+        "ctx_size": 4096,
+        "domain": "100% Open Data & Transparent Scientific Derivations",
+        "hf_url": "https://huggingface.co/allenai/OLMo-2-1124-7B-GGUF/resolve/main/olmo-2-1124-7b-q4_k_m.gguf?download=true",
+        "hf_repo": "allenai/OLMo-2-1124-7B-GGUF",
+        "license": "apache-2.0",
+        "license_label": "Apache 2.0",
+        "template": "olmo2",
+        "stop": ["<|endoftext|>", "<|im_end|>"]
+    },
+    {
+        "id": "gemma-4-26b-moe",
+        "name": "Gemma Frontier MoE (26B-A4B)",
+        "tag": "gemma:26b",
+        "short_label": "26B MoE",
+        "filename": "gemma-4-26B_q4_0-it.gguf",
+        "dest_filename": "gemma-4-26B_q4_0-it.gguf",
+        "size_bytes": 12678912000,
+        "size_formatted": "11.8 GB",
+        "ram_required_gb": 14.0,
+        "ctx_size": 262144,
+        "domain": "Frontier Multimodal MoE, 256k Context & Full Textbook Analysis",
+        "hf_url": "https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf/resolve/main/gemma-4-26B_q4_0-it.gguf?download=true",
+        "hf_repo": "google/gemma-4-26B-A4B-it-qat-q4_0-gguf",
+        "license": "apache-2.0",
+        "license_label": "Apache 2.0",
         "template": "gemma4",
         "stop": ["<end_of_turn>"]
     }
@@ -153,28 +236,65 @@ def _build_model_candidates(filename: str) -> List[str]:
             cands.append(p)
     return cands
 ALLOWED_SOVEREIGN_MODELS = {
-    "gemma-4-e4b-qat-q4-0.gguf",             # 4B Daily (Gemma 4 E4B)
-    "vigyan-gen4-7b-q4_k_m.gguf",            # Vigyan Gen 4 7B Production
+    "olmoe-1b-7b-0924-instruct-q4_k_m.gguf", # OLMoE Ultra Speed (1-7B MoE)
+    "vigyan-4th-gen-7b-IQ3_M.gguf",          # Vigyan Gen 4 Flagship (7B)
+    "vigyan-gen4-7b-q4_k_m.gguf",            # Vigyan Gen 4 7B Q4 fallback
     "vigyan-7b-quad-master-q4_k_m.gguf",     # Legacy 7B fallback
-    "gemma-4-12b-qat-q4-0.gguf"              # 12B Advanced
+    "gemma-4-e4b-qat-q4-0.gguf",             # 4B Daily (Gemma 4 E4B)
+    "gemma-4-12b-qat-q4-0.gguf",             # 12B Advanced
+    "BioMistral-7B.Q4_K_M.gguf",             # BioMistral Medical 7B
+    "olmo-2-1124-7b-q4_k_m.gguf",            # OLMo 2 7B Open Science
+    "gemma-4-26B_q4_0-it.gguf",              # Gemma 26B Frontier MoE
 }
 MODELS_CATALOG = {
-    "gemma:4b": SOVEREIGN_PRODUCTION_MODELS[0],
-    "gemma4": SOVEREIGN_PRODUCTION_MODELS[0],
-    "4b": SOVEREIGN_PRODUCTION_MODELS[0],
-    "gemma-4-e4b": SOVEREIGN_PRODUCTION_MODELS[0],
-    "gemma-4-e4b-qat-q4-0.gguf": SOVEREIGN_PRODUCTION_MODELS[0],
+    # 0. OLMoE Ultra Speed (Default MoE)
+    "olmoe:1-7b": SOVEREIGN_PRODUCTION_MODELS[0],
+    "olmoe": SOVEREIGN_PRODUCTION_MODELS[0],
+    "olmoe-1b-7b": SOVEREIGN_PRODUCTION_MODELS[0],
+    "olmoe-1b-7b-0924-instruct-q4_k_m.gguf": SOVEREIGN_PRODUCTION_MODELS[0],
+
+    # 1. Vigyan Gen 4 Flagship (7B)
     "vigyan:7b": SOVEREIGN_PRODUCTION_MODELS[1],
     "7b": SOVEREIGN_PRODUCTION_MODELS[1],
     "vigyan-7b": SOVEREIGN_PRODUCTION_MODELS[1],
     "vigyan-gen4-7b": SOVEREIGN_PRODUCTION_MODELS[1],
+    "vigyan-4th-gen-7b-IQ3_M.gguf": SOVEREIGN_PRODUCTION_MODELS[1],
     "vigyan-gen4-7b-q4_k_m.gguf": SOVEREIGN_PRODUCTION_MODELS[1],
     "vigyan-7b-quad-master-q4_k_m.gguf": SOVEREIGN_PRODUCTION_MODELS[1],
-    "gemma:12b": SOVEREIGN_PRODUCTION_MODELS[2],
-    "gemma4:12b": SOVEREIGN_PRODUCTION_MODELS[2],
-    "12b": SOVEREIGN_PRODUCTION_MODELS[2],
-    "gemma-4-12b": SOVEREIGN_PRODUCTION_MODELS[2],
-    "gemma-4-12b-qat-q4-0.gguf": SOVEREIGN_PRODUCTION_MODELS[2],
+
+    # 2. Gemma 4B Daily
+    "gemma:4b": SOVEREIGN_PRODUCTION_MODELS[2],
+    "gemma4": SOVEREIGN_PRODUCTION_MODELS[2],
+    "4b": SOVEREIGN_PRODUCTION_MODELS[2],
+    "gemma-4-e4b": SOVEREIGN_PRODUCTION_MODELS[2],
+    "gemma-4-e4b-qat-q4-0.gguf": SOVEREIGN_PRODUCTION_MODELS[2],
+
+    # 3. Gemma 12B Advanced
+    "gemma:12b": SOVEREIGN_PRODUCTION_MODELS[3],
+    "gemma4:12b": SOVEREIGN_PRODUCTION_MODELS[3],
+    "12b": SOVEREIGN_PRODUCTION_MODELS[3],
+    "gemma-4-12b": SOVEREIGN_PRODUCTION_MODELS[3],
+    "gemma-4-12b-qat-q4-0.gguf": SOVEREIGN_PRODUCTION_MODELS[3],
+
+    # 4. BioMistral Medical 7B
+    "biomistral:7b": SOVEREIGN_PRODUCTION_MODELS[4],
+    "biomistral": SOVEREIGN_PRODUCTION_MODELS[4],
+    "biomed:7b": SOVEREIGN_PRODUCTION_MODELS[4],
+    "biomistral-7b": SOVEREIGN_PRODUCTION_MODELS[4],
+    "BioMistral-7B.Q4_K_M.gguf": SOVEREIGN_PRODUCTION_MODELS[4],
+
+    # 5. OLMo 2 7B Open Science
+    "olmo:7b": SOVEREIGN_PRODUCTION_MODELS[5],
+    "olmo2:7b": SOVEREIGN_PRODUCTION_MODELS[5],
+    "olmo-2-7b": SOVEREIGN_PRODUCTION_MODELS[5],
+    "olmo-2-1124-7b-q4_k_m.gguf": SOVEREIGN_PRODUCTION_MODELS[5],
+
+    # 6. Gemma Frontier 26B MoE
+    "gemma:26b": SOVEREIGN_PRODUCTION_MODELS[6],
+    "gemma-26b": SOVEREIGN_PRODUCTION_MODELS[6],
+    "26b": SOVEREIGN_PRODUCTION_MODELS[6],
+    "gemma-4-26b-moe": SOVEREIGN_PRODUCTION_MODELS[6],
+    "gemma-4-26B_q4_0-it.gguf": SOVEREIGN_PRODUCTION_MODELS[6],
 }
 class ModelDownloadManager:
     """Resumable chunked model downloader with pause, resume, cancel, speed tracking, and GGUF header verification."""

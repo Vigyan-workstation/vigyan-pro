@@ -103,6 +103,7 @@ from stem_engine import (  # noqa: E402
     _extract_math_expression,
     enrich_stem_query,
     evaluate_plot,
+    extract_parameters,
 )
 from model_store import (  # noqa: E402
     CONFIG_FILE,

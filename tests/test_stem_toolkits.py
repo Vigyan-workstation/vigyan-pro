@@ -145,5 +145,19 @@ class TestSTEMToolkits(unittest.TestCase):
         self.assertGreater(len(res["suggested_actions"]), 0)
 
 
+    def test_extract_parameters_regex(self):
+        sample_problem = (
+            "Consider a harmonic oscillator with mass m = 2.5 kg, spring constant k = 50 N/m, "
+            "and damping coefficient c = 0.5 kg/s. Compute the natural frequency omega_0."
+        )
+        params = launch_desktop.extract_parameters(sample_problem)
+        self.assertIn("m", params)
+        self.assertEqual(params["m"], "2.5 kg")
+        self.assertIn("k", params)
+        self.assertEqual(params["k"], "50 N/m")
+        self.assertIn("c", params)
+        self.assertEqual(params["c"], "0.5 kg/s")
+
+
 if __name__ == "__main__":
     unittest.main()

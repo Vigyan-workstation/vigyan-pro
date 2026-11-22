@@ -13,6 +13,57 @@
 
   let verifying = $state(false);
   let verifyResult = $state<{ valid: boolean; reason: string } | null>(null);
+  let inspectorTab = $state<"receipt" | "parameters">("receipt");
+  let parameters = $state<Record<string, string>>({});
+
+  async function loadParameters() {
+    try {
+      const host = getAgentHost();
+      const token = getVigyanToken();
+      const headers: Record<string, string> = {};
+      if (token) headers["X-Vigyan-Token"] = token;
+      const res = await fetch(`${host}/api/memory/parameters`, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        parameters = data.parameters || {};
+      }
+    } catch {}
+  }
+
+  async function deleteParameter(symbol: string) {
+    try {
+      const host = getAgentHost();
+      const token = getVigyanToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["X-Vigyan-Token"] = token;
+      const res = await fetch(`${host}/api/memory/parameters`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action: "delete", symbol })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        parameters = data.parameters || {};
+      }
+    } catch {}
+  }
+
+  async function clearParameters() {
+    try {
+      const host = getAgentHost();
+      const token = getVigyanToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["X-Vigyan-Token"] = token;
+      const res = await fetch(`${host}/api/memory/parameters`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action: "clear" })
+      });
+      if (res.ok) {
+        parameters = {};
+      }
+    } catch {}
+  }
 
   async function rerunVerification() {
     if ((!receipt?.filePath && !receipt?.hash) || verifying) return;
@@ -152,7 +203,7 @@
 
 <aside class="h-full flex flex-col bg-[var(--surface)] border-l border-[var(--line)] select-none" aria-label="Receipt Inspector">
   <div class="h-11 flex items-center justify-between px-3 border-b border-[var(--line)] flex-shrink-0">
-    <span class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--text-2)]">Receipt Inspector</span>
+    <span class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--text-2)]">Inspector Deck</span>
     <button
       type="button"
       onclick={onClose}
@@ -163,7 +214,67 @@
     </button>
   </div>
 
-  {#if !receipt}
+  <!-- Inspector Sub-Tabs -->
+  <div class="h-9 flex items-center border-b border-[var(--line)] bg-[var(--surface-card)] px-2 gap-1 text-[11px] font-mono flex-shrink-0">
+    <button
+      type="button"
+      onclick={() => (inspectorTab = "receipt")}
+      class="flex-1 py-1 text-center rounded-[var(--r)] transition-all cursor-pointer {inspectorTab === 'receipt' ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-xs' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
+    >
+      Receipt
+    </button>
+    <button
+      type="button"
+      onclick={() => { inspectorTab = "parameters"; loadParameters(); }}
+      class="flex-1 py-1 text-center rounded-[var(--r)] transition-all cursor-pointer {inspectorTab === 'parameters' ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-xs' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
+    >
+      Memory ({Object.keys(parameters).length})
+    </button>
+  </div>
+
+  {#if inspectorTab === "parameters"}
+    <div class="flex-1 overflow-y-auto p-3 space-y-3">
+      <div class="flex items-center justify-between pb-2 border-b border-[var(--line-2)] text-[11px] font-mono">
+        <span class="text-[var(--text-2)]">Symbolic Memory</span>
+        {#if Object.keys(parameters).length > 0}
+          <button
+            type="button"
+            onclick={clearParameters}
+            class="text-[10px] text-rose-400 hover:text-rose-300 transition-colors cursor-pointer"
+          >
+            Clear All
+          </button>
+        {/if}
+      </div>
+
+      {#if Object.keys(parameters).length === 0}
+        <div class="py-8 text-center text-xs text-[var(--text-3)] font-mono leading-relaxed px-4">
+          No active parameters stored.<br />
+          Mathematical definitions like <span class="text-[var(--accent)] font-mono">m = 2.5 kg</span> or <span class="text-[var(--accent)] font-mono">v = 15 m/s</span> will be held here across calculation turns.
+        </div>
+      {:else}
+        <div class="space-y-1.5 font-mono text-xs">
+          {#each Object.entries(parameters) as [sym, val]}
+            <div class="flex items-center justify-between p-2 rounded-[var(--r)] bg-[var(--surface-card)] border border-[var(--line-2)]">
+              <div class="flex items-center gap-2">
+                <span class="text-[var(--accent)] font-semibold">{sym}</span>
+                <span class="text-[var(--text-3)]">=</span>
+                <span class="text-[var(--text)] select-text">{val}</span>
+              </div>
+              <button
+                type="button"
+                onclick={() => deleteParameter(sym)}
+                class="w-5 h-5 flex items-center justify-center rounded text-[var(--text-3)] hover:text-rose-400 hover:bg-[var(--line-2)] transition-colors cursor-pointer"
+                title="Remove parameter"
+              >
+                ✕
+              </button>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {:else if !receipt}
     <div class="flex-1 flex items-center justify-center px-6">
       <p class="text-[11px] text-[var(--text-3)] text-center leading-relaxed">
         No receipt active. When a symbolic result is CAS-verified, its signed derivation receipt appears here — click the

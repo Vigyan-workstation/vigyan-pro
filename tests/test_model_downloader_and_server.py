@@ -121,10 +121,15 @@ def test_pure_stem_three_models_whitelist():
     from vigyan_cli import ALLOWED_SOVEREIGN_MODELS as CLI_ALLOWED, MODEL_ALIASES, cmd_pull
 
     expected_models = {
-        "gemma-4-e4b-qat-q4-0.gguf",
+        "olmoe-1b-7b-0924-instruct-q4_k_m.gguf",
+        "vigyan-4th-gen-7b-IQ3_M.gguf",
         "vigyan-gen4-7b-q4_k_m.gguf",
         "vigyan-7b-quad-master-q4_k_m.gguf",
+        "gemma-4-e4b-qat-q4-0.gguf",
         "gemma-4-12b-qat-q4-0.gguf",
+        "BioMistral-7B.Q4_K_M.gguf",
+        "olmo-2-1124-7b-q4_k_m.gguf",
+        "gemma-4-26B_q4_0-it.gguf",
     }
 
     assert BACKEND_ALLOWED == expected_models

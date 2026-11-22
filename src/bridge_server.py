@@ -1,5 +1,5 @@
 """
-Vigyan Pro Workstation — Local Sovereign Bridge Server (v5.0.8)
+Vigyan Pro Workstation — Local Sovereign Bridge Server (v6.0.0)
 Split from launch_desktop.py: the token-guarded localhost HTTP bridge serving
 the UI, chat streaming, model downloads, settings, and signed derivation receipts.
 """
@@ -18,9 +18,32 @@ import logging
 import urllib.request
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Optional
+from typing import Any, Optional, Dict
 
 logger = logging.getLogger("vigyan.desktop")
+
+# Active Symbolic Working Memory (Parameters Scratchpad)
+_ACTIVE_PARAMS: Dict[str, Any] = {}
+_PARAMS_LOCK = threading.Lock()
+
+def get_active_parameters() -> Dict[str, Any]:
+    with _PARAMS_LOCK:
+        return dict(_ACTIVE_PARAMS)
+
+def set_active_parameter(symbol: str, value: Any) -> Dict[str, Any]:
+    with _PARAMS_LOCK:
+        if symbol and str(symbol).strip():
+            _ACTIVE_PARAMS[str(symbol).strip()] = str(value).strip()
+        return dict(_ACTIVE_PARAMS)
+
+def delete_active_parameter(symbol: str) -> Dict[str, Any]:
+    with _PARAMS_LOCK:
+        _ACTIVE_PARAMS.pop(str(symbol).strip(), None)
+        return dict(_ACTIVE_PARAMS)
+
+def clear_active_parameters() -> None:
+    with _PARAMS_LOCK:
+        _ACTIVE_PARAMS.clear()
 
 import runtime
 from runtime import _SESSION_TOKEN
@@ -187,6 +210,12 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
             payload = get_models_catalog(force_refresh=force)
             self._send_cors(200)
             self.wfile.write(json.dumps(payload).encode("utf-8"))
+            return
+
+        if self.path.startswith("/api/memory/parameters"):
+            mem = get_active_parameters()
+            self._send_cors(200)
+            self.wfile.write(json.dumps({"parameters": mem}).encode("utf-8"))
             return
 
         if self.path.startswith("/api/models/download/status") or self.path.startswith("/api/models/downloads"):
@@ -397,6 +426,27 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
             body = json.loads(raw)
         except Exception:
             body = {}
+
+        if self.path.startswith("/api/memory/parameters"):
+            try:
+                action = body.get("action", "set")
+                if action == "clear":
+                    clear_active_parameters()
+                    res = {"success": True, "parameters": {}}
+                elif action == "delete":
+                    sym = body.get("symbol", "")
+                    res = {"success": True, "parameters": delete_active_parameter(sym)}
+                else:
+                    sym = body.get("symbol", "")
+                    val = body.get("value", "")
+                    res = {"success": True, "parameters": set_active_parameter(sym, val)}
+                self._send_cors(200)
+                self.wfile.write(json.dumps(res).encode("utf-8"))
+                return
+            except Exception as e:
+                self._send_cors(400)
+                self.wfile.write(json.dumps({"error": str(e)}).encode("utf-8"))
+                return
 
         if self.path == "/api/config":
             updated = save_user_config(body)

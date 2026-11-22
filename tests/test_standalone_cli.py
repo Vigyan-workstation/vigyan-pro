@@ -32,15 +32,20 @@ from vigyan_cli import (
 
 
 def test_cli_authorized_models_count_and_integrity():
-    """Verify strictly the 3 approved models in ALLOWED_SOVEREIGN_MODELS."""
+    """Verify strictly the approved models in ALLOWED_SOVEREIGN_MODELS (v6.0.0)."""
     expected = {
-        "gemma-4-e4b-qat-q4-0.gguf",
+        "olmoe-1b-7b-0924-instruct-q4_k_m.gguf",
+        "vigyan-4th-gen-7b-IQ3_M.gguf",
         "vigyan-gen4-7b-q4_k_m.gguf",
         "vigyan-7b-quad-master-q4_k_m.gguf",
+        "gemma-4-e4b-qat-q4-0.gguf",
         "gemma-4-12b-qat-q4-0.gguf",
+        "BioMistral-7B.Q4_K_M.gguf",
+        "olmo-2-1124-7b-q4_k_m.gguf",
+        "gemma-4-26B_q4_0-it.gguf",
     }
     assert ALLOWED_SOVEREIGN_MODELS == expected
-    assert len(SOVEREIGN_PRODUCTION_MODELS) == 3
+    assert len(SOVEREIGN_PRODUCTION_MODELS) == 7
 
     # Check aliases
     assert MODEL_ALIASES["4b"] == "gemma-4-e4b-qat-q4-0.gguf"

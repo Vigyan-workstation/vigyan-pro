@@ -135,5 +135,42 @@ class TestDerivationReceipt(unittest.TestCase):
         self.assertEqual(audit.get("status"), "unverified")
 
 
+    def test_receipt_equation_assignment_and_units_cleaning(self):
+        # Equations with assignments (x = 42) and trailing physical units (Joules, kg)
+        self.assertEqual(dr._clean_expected_exact("x = 42"), "42")
+        self.assertEqual(dr._clean_expected_exact("42 Joules"), "42")
+        self.assertEqual(dr._clean_expected_exact("T = 300.15 K"), "300.15")
+        self.assertEqual(dr._clean_expected_exact("E = 9.8 m/s^2"), "9.8")
+
+        r = dr.generate_derivation_receipt(
+            question="calculate kinetic energy",
+            expression="0.5 * 2.0 * 3.0**2",
+            exact_result="E = 9.0 Joules",
+            latex_result="9.0",
+            numeric_approx=9.0,
+            op="eval",
+            planner_model="olmoe:1-7b",
+        )
+        ok, msg, audit = dr.verify_derivation_receipt(r)
+        self.assertTrue(ok, f"Verification failed on unit-annotated receipt: {msg}")
+        self.assertTrue(audit["audit_steps"][0]["is_equivalent"])
+
+    def test_receipt_numerical_residual_equivalence(self):
+        # Residual error within numerical threshold 1e-9 passes verification
+        r = dr.generate_derivation_receipt(
+            question="approximate pi computation",
+            expression="355/113",
+            exact_result="3.141592920353982",
+            latex_result="3.14159292",
+            numeric_approx=3.14159292,
+            op="eval",
+            planner_model="olmoe:1-7b",
+        )
+        ok, msg, audit = dr.verify_derivation_receipt(r)
+        self.assertTrue(ok, f"Verification failed on float residual: {msg}")
+        self.assertTrue(audit["audit_steps"][0]["is_equivalent"])
+        self.assertLess(float(audit["audit_steps"][0]["diff_residual"]), 1e-6)
+
+
 if __name__ == "__main__":
     unittest.main()

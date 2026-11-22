@@ -258,6 +258,19 @@
       window.removeEventListener("keydown", handleGlobalKeydown);
     };
   });
+
+  function formatModelPill(name: string): string {
+    if (!name) return "1-7B MoE";
+    const low = name.toLowerCase();
+    if (low.includes("olmoe") || low.includes("1-7b")) return "1-7B MoE";
+    if (low.includes("biomistral") || low.includes("biomed")) return "BioMed 7B";
+    if (low.includes("26b")) return "26B MoE";
+    if (low.includes("12b")) return "12B Advanced";
+    if (low.includes("olmo")) return "OLMo 7B";
+    if (low.includes("7b")) return "Gen 4 7B";
+    if (low.includes("4b")) return "4B Daily";
+    return name;
+  }
 </script>
 
 <div
@@ -277,7 +290,7 @@
 
     <!-- Left: Minimal Monospace Brand with Warm Amber Dot -->
     <div class="flex items-center gap-2">
-      <span class="text-[13px] font-semibold tracking-tight text-[var(--text)] font-sans">Vigyan Pro</span>
+      <span class="text-[13px] font-semibold tracking-tight text-[var(--text)] font-sans">Vigyan Pro <span class="text-[10px] font-mono text-[var(--text-3)] font-normal">v6.0</span></span>
       <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" title="Air-gapped offline runtime"></span>
     </div>
 
@@ -288,7 +301,7 @@
         class="flex items-center gap-1.5 px-3 py-1 rounded-[var(--r)] bg-[var(--surface-card)] hover:bg-[var(--line)] text-[11px] text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] transition-all cursor-pointer font-mono"
         title="Active computation model — click to switch or download"
       >
-        <span>{activeModelName ? (activeModelName.toLowerCase().includes('7b') ? 'Gen 4 7B' : (activeModelName.toLowerCase().includes('4b') ? '4B Daily' : (activeModelName.toLowerCase().includes('12b') ? '12B Advanced' : activeModelName))) : 'Gen 4 7B'}</span>
+        <span>{formatModelPill(activeModelName)}</span>
         <span class="text-[9px] text-[var(--text-3)]">▾</span>
       </button>
     </div>

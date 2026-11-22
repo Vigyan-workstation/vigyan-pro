@@ -392,6 +392,17 @@ def _extract_math_expression(query: str) -> Optional[str]:
             return target
 
     return None
+def extract_parameters(text: str) -> Dict[str, str]:
+    """Extract physical and mathematical parameter assignments (e.g. m = 2.5 kg, k = 50 N/m)."""
+    params = {}
+    pattern = re.compile(r'\b(?:let\s+)?([a-zA-Z][a-zA-Z0-9_]{0,4})\s*=\s*([0-9]+(?:\.[0-9]+)?(?:\s*[a-zA-Z/^\d]+)?)\b')
+    for m in pattern.finditer(text):
+        var, val = m.group(1).strip(), m.group(2).strip()
+        if var.lower() not in ("solve", "eval", "what", "is", "where", "for", "step"):
+            params[var] = val
+    return params
+
+
 def enrich_stem_query(query: str) -> Dict[str, Any]:
     """
     Deterministic Neuro-Symbolic Enrichment:

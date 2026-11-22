@@ -233,6 +233,18 @@ def generate_derivation_receipt(
     return body
 
 
+def _clean_expected_exact(raw_str: str) -> str:
+    """Sanitize derivation results by stripping equality assignments and trailing physical units."""
+    s = str(raw_str or "").strip()
+    if "=" in s and not s.startswith("Eq("):
+        s = s.split("=")[-1].strip()
+    for u in ("Joules", "Joule", " J", "m/s^2", "m/s", "N/m", "kg", "grams", "Pascals", "Pa", "Watts", " W", "Volts", " V", "Ohms", "Kelvin", " K"):
+        if s.endswith(u):
+            s = s[:-len(u)].strip()
+            break
+    return s or str(raw_str or "").strip()
+
+
 def verify_derivation_receipt(receipt: Dict[str, Any]) -> Tuple[bool, str, Dict[str, Any]]:
     """
     Independently verifies a Derivation Receipt:
@@ -304,18 +316,37 @@ def verify_derivation_receipt(receipt: Dict[str, Any]) -> Tuple[bool, str, Dict[
             res_str = str(res).strip()
             res_latex = sp.latex(res)
 
-            # Check mathematical equivalence
-            expected_parsed = parse_expr(expected_exact, transformations=transformations)
+            # Check mathematical equivalence with sanitization
+            clean_expected = _clean_expected_exact(expected_exact)
+            expected_parsed = parse_expr(clean_expected, transformations=transformations)
+            diff = 0
             if (
                 res == expected_parsed
                 or (res is sp.S.NaN and expected_parsed is sp.S.NaN)
-                or (str(res).lower() == str(expected_parsed).lower())
+                or (str(res).strip().lower() == str(expected_parsed).strip().lower())
+                or (str(res).strip().lower() == clean_expected.lower())
             ):
                 is_equivalent = True
-                diff = 0
             else:
-                diff = sp.simplify(res - expected_parsed)
-                is_equivalent = (diff == 0)
+                try:
+                    diff = sp.simplify(res - expected_parsed)
+                    is_equivalent = (diff == 0)
+                except Exception:
+                    is_equivalent = False
+
+                # Robust identity fallback: trig identities, complex expansions, or numerical residual < 1e-9
+                if not is_equivalent:
+                    try:
+                        if hasattr(res, "equals") and res.equals(expected_parsed):
+                            is_equivalent = True
+                            diff = 0
+                        else:
+                            num_diff = abs(float(sp.N(res - expected_parsed)))
+                            if num_diff < 1e-9:
+                                is_equivalent = True
+                                diff = num_diff
+                    except Exception:
+                        pass
 
             audit_steps.append({
                 "step": s.get("step"),

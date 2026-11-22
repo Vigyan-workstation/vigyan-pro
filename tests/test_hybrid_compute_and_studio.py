@@ -223,6 +223,25 @@ class TestHybridComputeAndNeuroSymbolicStudio(unittest.TestCase):
         self.assertIn("bg-[var(--bg)]", chat_svelte)
         self.assertNotIn('bg-[#000000]', chat_svelte)
 
+    def test_active_parameters_working_memory(self):
+        import bridge_server
+        bridge_server.clear_active_parameters()
+        self.assertEqual(bridge_server.get_active_parameters(), {})
+
+        bridge_server.set_active_parameter("m", "2.5 kg")
+        bridge_server.set_active_parameter("k", "50 N/m")
+        params = bridge_server.get_active_parameters()
+        self.assertEqual(params.get("m"), "2.5 kg")
+        self.assertEqual(params.get("k"), "50 N/m")
+
+        bridge_server.delete_active_parameter("m")
+        params = bridge_server.get_active_parameters()
+        self.assertNotIn("m", params)
+        self.assertEqual(params.get("k"), "50 N/m")
+
+        bridge_server.clear_active_parameters()
+        self.assertEqual(bridge_server.get_active_parameters(), {})
+
 
 if __name__ == "__main__":
     unittest.main()

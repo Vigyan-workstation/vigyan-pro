@@ -50,8 +50,23 @@
   let isInputFocused = $state(false);
   const isMac = typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform || "");
 
+  let scrollRafId: number | null = null;
+
   onMount(() => {
-    scrollToBottom();
+    scrollToBottom(true);
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && scrollEl) {
+      resizeObserver = new ResizeObserver(() => {
+        if (!userScrolledUp) {
+          scrollToBottom();
+        }
+      });
+      resizeObserver.observe(scrollEl);
+    }
+    return () => {
+      if (resizeObserver) resizeObserver.disconnect();
+      if (scrollRafId) cancelAnimationFrame(scrollRafId);
+    };
   });
 
   function autoResize() {
@@ -90,7 +105,12 @@
   function scrollToBottom(force = false) {
     if (!force && userScrolledUp) return;
     if (scrollEl) {
-      scrollEl.scrollTop = scrollEl.scrollHeight;
+      if (scrollRafId) cancelAnimationFrame(scrollRafId);
+      scrollRafId = requestAnimationFrame(() => {
+        if (scrollEl && (force || !userScrolledUp)) {
+          scrollEl.scrollTop = scrollEl.scrollHeight;
+        }
+      });
     }
   }
 

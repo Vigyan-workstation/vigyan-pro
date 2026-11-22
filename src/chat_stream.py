@@ -13,13 +13,25 @@ logger = logging.getLogger("vigyan.desktop")
 
 
 def select_cascade_model(requested_model: str, query: str = "", has_image: bool = False) -> Dict[str, Any]:
-    """Sovereign Vigyan AI pure STEM execution router.
+    """Sovereign Vigyan AI pure STEM execution router (v6.0.0).
     Routes between:
-    - 4B Daily: Gemma 4 E4B dense (Fast STEM, Calculus & Exact Symbolic Mathematics)
-    - 7B Production: Vigyan-7B Quad-Master (Doctoral Proofs, Complex Engineering & Physical Science)
-    - 12B Advanced: Gemma 4 12B dense (Deep Chain-of-Thought & Frontier Reasoning)
+    - OLMoE 1-7B: Ultra-fast sparse compute (80+ tok/s)
+    - 4B Daily: Gemma 4 E4B dense (Fast STEM & Symbolic Calculus)
+    - 7B Production: Vigyan Gen 4 Flagship (Doctoral Proofs & Physical Science)
+    - 12B Advanced: Gemma 4 12B dense (Deep Reasoning)
+    - BioMed 7B: BioMistral Clinical
+    - OLMo 2 7B: Open Science
+    - 26B Frontier: Gemma 4 MoE (256k context)
     """
     req = (requested_model or "").strip().lower()
+
+    if any(k in req for k in ("26b", "moe-26b")):
+        return {
+            "tier": 4,
+            "model": "gemma:26b",
+            "downgraded": False,
+            "reason": "Gemma 4 26B-A4B Frontier MoE (256k Context & Full Textbooks)"
+        }
 
     if any(k in req for k in ("12b", "advanced")):
         return {
@@ -27,6 +39,30 @@ def select_cascade_model(requested_model: str, query: str = "", has_image: bool 
             "model": "gemma:12b",
             "downgraded": False,
             "reason": "Gemma 4 12B Advanced Engine (Deep Chain-of-Thought & Frontier Reasoning)"
+        }
+
+    if any(k in req for k in ("biomistral", "biomed")):
+        return {
+            "tier": 2,
+            "model": "biomistral:7b",
+            "downgraded": False,
+            "reason": "BioMistral Medical & Clinical Reasoning Engine (7B)"
+        }
+
+    if any(k in req for k in ("olmo:7b", "olmo2:7b", "olmo-2")):
+        return {
+            "tier": 2,
+            "model": "olmo:7b",
+            "downgraded": False,
+            "reason": "OLMo 2 Transparent Open Science Engine (7B)"
+        }
+
+    if any(k in req for k in ("olmoe", "1-7b")):
+        return {
+            "tier": 1,
+            "model": "olmoe:1-7b",
+            "downgraded": False,
+            "reason": "OLMoE Ultra Speed MoE Engine (1B Active Compute, 80+ tok/s)"
         }
 
     if any(k in req for k in ("7b", "production", "vigyan")):

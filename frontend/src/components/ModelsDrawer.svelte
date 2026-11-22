@@ -30,12 +30,15 @@
   }
 
   interface CuratedCard {
-    key: "4b" | "7b" | "12b";
+    key: string;
     title: string;
     subtitle: string;
     sizeFormatted: string;
     ramRequiredGb: number;
     filename: string;
+    licenseLabel: string;
+    isPersonal?: boolean;
+    category: "core" | "moe" | "clinical";
     rawItem?: any;
     isInstalled: boolean;
     isActive: boolean;
@@ -65,6 +68,7 @@
   let downloads = $state<Record<string, DownloadInfo>>({});
   let activeFilename = $state<string>(getCachedActiveFilename());
   let hardware = $state<{ total_ram_gb?: number }>({ total_ram_gb: 7.0 });
+  let activeCategory = $state<"all" | "core" | "moe" | "clinical">("all");
 
   let startingKey = $state<string | null>(null);
   let swappingKey = $state<string | null>(null);
@@ -81,54 +85,104 @@
     }, 3500);
   }
 
-  // 3 Curated Cards: 4B Daily, 7B Production, 12B Advanced
-  const cards = $derived<CuratedCard[]>([
+  // 7 Verified Plug-and-Play Sovereign Instruments (v6.0.0)
+  const allCards: Omit<CuratedCard, "isInstalled" | "isActive" | "downloadInfo">[] = [
     {
-      key: "4b",
-      title: "Gemma 4 E4B Daily",
-      subtitle: "Fast math, physics, calculus & exact symbolic code",
-      sizeFormatted: "2.50 GB",
-      ramRequiredGb: 5.0,
-      filename: "gemma-4-e4b-qat-q4-0.gguf",
-      isInstalled: false,
-      isActive: false,
+      key: "olmoe",
+      title: "OLMoE Ultra Speed (1-7B MoE)",
+      subtitle: "1B active compute, 80+ tok/s. Ultra-responsive on any laptop or battery.",
+      sizeFormatted: "4.16 GB",
+      ramRequiredGb: 2.5,
+      filename: "olmoe-1b-7b-0924-instruct-q4_k_m.gguf",
+      licenseLabel: "Apache 2.0",
+      category: "moe",
     },
     {
       key: "7b",
-      title: "Vigyan Gen 4 7B Production",
-      subtitle: "Doctoral proofs, complex engineering & physical science (Gen 4)",
-      sizeFormatted: "4.47 GB",
-      ramRequiredGb: 8.0,
-      filename: "vigyan-gen4-7b-q4_k_m.gguf",
-      isInstalled: false,
-      isActive: false,
+      title: "Vigyan Gen 4 Flagship (7B)",
+      subtitle: "Doctoral proofs, physics derivations & exact SymPy AST verification.",
+      sizeFormatted: "3.23 GB",
+      ramRequiredGb: 6.5,
+      filename: "vigyan-4th-gen-7b-IQ3_M.gguf",
+      licenseLabel: "Free for Personal Use",
+      isPersonal: true,
+      category: "core",
+    },
+    {
+      key: "4b",
+      title: "Vigyan Instant (Gemma 4B)",
+      subtitle: "Fast math, calculus, and high-speed everyday STEM problem solving.",
+      sizeFormatted: "5.15 GB",
+      ramRequiredGb: 5.0,
+      filename: "gemma-4-e4b-qat-q4-0.gguf",
+      licenseLabel: "Apache 2.0",
+      category: "core",
     },
     {
       key: "12b",
-      title: "Gemma 4 12B Advanced",
-      subtitle: "Gemma 4 12B dense QAT deep step-by-step reasoning",
-      sizeFormatted: "6.70 GB",
-      ramRequiredGb: 13.4,
+      title: "Gemma Advanced (12B)",
+      subtitle: "Dense multi-step reasoning, quantum physics, and advanced calculus.",
+      sizeFormatted: "6.98 GB",
+      ramRequiredGb: 11.0,
       filename: "gemma-4-12b-qat-q4-0.gguf",
-      isInstalled: false,
-      isActive: false,
+      licenseLabel: "Apache 2.0",
+      category: "core",
     },
-  ].map(card => {
-    const raw = rawModels.find(m => m.filename === card.filename || (card.key === "7b" && (m.filename === "vigyan-gen4-7b-q4_k_m.gguf" || m.filename === "vigyan-7b-quad-master-q4_k_m.gguf")));
-    const dl = downloads[card.filename] ||
-               downloads[card.filename.replace(".gguf", "")] ||
-               downloads[card.key] ||
-               (raw ? (downloads[raw.tag] || downloads[raw.id]) : undefined);
-    const isInst = raw ? Boolean(raw.is_installed) : false;
-    const isAct = raw ? Boolean(raw.is_active) : (activeFilename === card.filename);
-    return {
-      ...card,
-      rawItem: raw,
-      isInstalled: isInst,
-      isActive: isAct,
-      downloadInfo: dl,
-    };
-  }));
+    {
+      key: "biomistral",
+      title: "BioMistral Medical & BioMed (7B)",
+      subtitle: "Clinical diagnostics, genomics, pharmacology, and PubMed literature.",
+      sizeFormatted: "4.37 GB",
+      ramRequiredGb: 7.5,
+      filename: "BioMistral-7B.Q4_K_M.gguf",
+      licenseLabel: "Apache 2.0",
+      category: "clinical",
+    },
+    {
+      key: "olmo2",
+      title: "OLMo 2 Open Science (7B)",
+      subtitle: "100% open-weight, open-data scientific model from AllenAI.",
+      sizeFormatted: "4.47 GB",
+      ramRequiredGb: 8.0,
+      filename: "olmo-2-1124-7b-q4_k_m.gguf",
+      licenseLabel: "Apache 2.0",
+      category: "core",
+    },
+    {
+      key: "26b",
+      title: "Gemma Frontier MoE (26B-A4B)",
+      subtitle: "256k context window for ingesting complete textbooks at 4B speed.",
+      sizeFormatted: "11.8 GB",
+      ramRequiredGb: 14.0,
+      filename: "gemma-4-26B_q4_0-it.gguf",
+      licenseLabel: "Apache 2.0",
+      category: "moe",
+    },
+  ];
+
+  const cards = $derived<CuratedCard[]>(
+    allCards
+      .filter(c => activeCategory === "all" || c.category === activeCategory)
+      .map(card => {
+        const raw = rawModels.find(m =>
+          m.filename === card.filename ||
+          (card.key === "7b" && (m.filename === "vigyan-4th-gen-7b-IQ3_M.gguf" || m.filename === "vigyan-gen4-7b-q4_k_m.gguf" || m.filename === "vigyan-7b-quad-master-q4_k_m.gguf"))
+        );
+        const dl = downloads[card.filename] ||
+                   downloads[card.filename.replace(".gguf", "")] ||
+                   downloads[card.key] ||
+                   (raw ? (downloads[raw.tag] || downloads[raw.id]) : undefined);
+        const isInst = raw ? Boolean(raw.is_installed) : false;
+        const isAct = raw ? Boolean(raw.is_active) : (activeFilename === card.filename);
+        return {
+          ...card,
+          rawItem: raw,
+          isInstalled: isInst,
+          isActive: isAct,
+          downloadInfo: dl,
+        };
+      })
+  );
 
   async function fetchCatalog() {
     try {
@@ -229,7 +283,7 @@
   }
 
   export function downloadFlagship() {
-    const flagship = cards.find(c => c.key === "4b") || cards[0];
+    const flagship = cards.find(c => c.key === "olmoe") || cards.find(c => c.key === "7b") || cards[0];
     if (flagship) {
       handleDownload(flagship);
     }
@@ -342,7 +396,7 @@
     <div class="space-y-0.5">
       <h2 class="text-sm font-semibold tracking-tight text-[var(--text)] flex items-center gap-2">
         <span>Intelligence Models</span>
-        <span class="text-[10px] bg-[var(--surface-card)] text-[var(--text-2)] border border-[var(--line)] px-2 py-0.5 rounded-full font-mono font-medium">3 Models</span>
+        <span class="text-[10px] bg-[var(--surface-card)] text-[var(--text-2)] border border-[var(--line)] px-2 py-0.5 rounded-full font-mono font-medium">{allCards.length} Models</span>
       </h2>
       <p class="text-[11px] text-[var(--text-3)] font-mono">100% offline sovereign reasoning engines</p>
     </div>
@@ -352,6 +406,34 @@
       aria-label="Close models"
     >
       ✕
+    </button>
+  </div>
+
+  <!-- Category Filter Tabs -->
+  <div class="px-6 py-2.5 border-b border-[var(--line-2)] flex items-center gap-1.5 bg-[var(--surface-card)] text-xs font-mono select-none overflow-x-auto">
+    <button
+      onclick={() => (activeCategory = "all")}
+      class="px-2.5 py-1 rounded-[var(--r)] transition-all cursor-pointer {activeCategory === 'all' ? 'bg-[var(--line)] text-[var(--text)] font-semibold shadow-xs' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
+    >
+      All ({allCards.length})
+    </button>
+    <button
+      onclick={() => (activeCategory = "moe")}
+      class="px-2.5 py-1 rounded-[var(--r)] transition-all cursor-pointer {activeCategory === 'moe' ? 'bg-[var(--line)] text-[var(--text)] font-semibold shadow-xs' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
+    >
+      ⚡ Ultra-MoE
+    </button>
+    <button
+      onclick={() => (activeCategory = "core")}
+      class="px-2.5 py-1 rounded-[var(--r)] transition-all cursor-pointer {activeCategory === 'core' ? 'bg-[var(--line)] text-[var(--text)] font-semibold shadow-xs' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
+    >
+      🔬 Core Fleet
+    </button>
+    <button
+      onclick={() => (activeCategory = "clinical")}
+      class="px-2.5 py-1 rounded-[var(--r)] transition-all cursor-pointer {activeCategory === 'clinical' ? 'bg-[var(--line)] text-[var(--text)] font-semibold shadow-xs' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
+    >
+      🧬 BioMed
     </button>
   </div>
 
@@ -378,9 +460,12 @@
         <!-- Card Top: Title, Size, and Active Badge -->
         <div class="flex items-start justify-between gap-3">
           <div class="space-y-1">
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
               <h3 class="text-sm font-semibold text-[var(--text)] tracking-tight">{card.title}</h3>
               <span class="text-[11px] font-mono text-[var(--text-3)] bg-[var(--surface-card)] border border-[var(--line-2)] px-2 py-0.5 rounded-md">{card.sizeFormatted}</span>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded border {card.isPersonal ? 'bg-amber-500/10 text-amber-500 border-amber-500/25' : 'bg-emerald-500/10 text-emerald-500 border-emerald-500/25'}">
+                {card.licenseLabel}
+              </span>
             </div>
             <p class="text-xs text-[var(--text-2)] leading-relaxed">{card.subtitle}</p>
           </div>
