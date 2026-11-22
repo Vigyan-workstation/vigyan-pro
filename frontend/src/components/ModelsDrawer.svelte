@@ -228,6 +228,13 @@
     }
   }
 
+  export function downloadFlagship() {
+    const flagship = cards.find(c => c.key === "4b") || cards[0];
+    if (flagship) {
+      handleDownload(flagship);
+    }
+  }
+
   async function handleSwap(card: CuratedCard) {
     if (swappingKey) return;
     swappingKey = card.key;

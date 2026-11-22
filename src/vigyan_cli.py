@@ -873,7 +873,6 @@ def main():
         except Exception:
             __version__ = "5.0.8"
         print(f"Vigyan Pro v{__version__} [Sovereign Offline Intelligence]")
-        print("Licence: Non-Commercial Free Tier")
         return
 
     # Help flag

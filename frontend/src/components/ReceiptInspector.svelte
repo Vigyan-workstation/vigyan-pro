@@ -15,7 +15,7 @@
   let verifyResult = $state<{ valid: boolean; reason: string } | null>(null);
 
   async function rerunVerification() {
-    if (!receipt?.filePath || verifying) return;
+    if ((!receipt?.filePath && !receipt?.hash) || verifying) return;
     verifying = true;
     verifyResult = null;
     try {
@@ -26,7 +26,7 @@
       const res = await fetch(`${host}/api/receipt/verify`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ file_path: receipt.filePath }),
+        body: JSON.stringify({ id: receipt.hash, file_path: receipt.filePath, receipt }),
         signal: AbortSignal.timeout(10_000),
       });
       const data = await res.json();
@@ -164,7 +164,12 @@
   {:else}
     <div class="flex-1 overflow-y-auto p-3 space-y-3">
       <dl class="grid grid-cols-[74px_1fr] gap-x-2.5 gap-y-2.5 text-[11px]">
-        <dt class="text-[var(--text-3)] font-mono pt-0.5">Expression</dt>
+        <dt class="text-[var(--text-3)] font-mono pt-0.5">Problem</dt>
+        <dd class="text-[var(--text)] font-mono bg-white/[0.04] border border-white/[0.06] rounded-[var(--r)] px-2 py-1.5 break-all select-text">
+          {receipt.expression || receipt.question || "—"}
+        </dd>
+
+        <dt class="text-[var(--text-3)] font-mono pt-0.5">Exact Result</dt>
         <dd class="text-[var(--text)] font-mono bg-white/[0.04] border border-white/[0.06] rounded-[var(--r)] px-2 py-1.5 break-all select-text">
           {receipt.exactAnalytical || "—"}
         </dd>
@@ -217,7 +222,7 @@
       <button
         type="button"
         onclick={rerunVerification}
-        disabled={verifying || !receipt.filePath}
+        disabled={verifying || (!receipt.filePath && !receipt.hash)}
         class="w-full py-1.5 rounded-[var(--r)] text-[11px] font-medium bg-white/[0.08] hover:bg-white/[0.14] text-[var(--text)] border border-white/[0.08] transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
       >
         {#if verifying}

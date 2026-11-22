@@ -11,7 +11,7 @@
   import ReceiptInspector from "./components/ReceiptInspector.svelte";
   import ReceiptsArchive from "./components/ReceiptsArchive.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
-  import { checkOllamaStatus, fetchTelemetry, DEFAULT_MODEL, getAgentHost, getVigyanToken } from "./lib/ollama";
+  import { checkOllamaStatus, DEFAULT_MODEL, getAgentHost, getVigyanToken } from "./lib/ollama";
   import { chatStore, type ReceiptMeta } from "./lib/chatStore.svelte";
   import { sessionStore } from "./lib/sessionStore.svelte";
   import { artifactStore } from "./lib/artifactStore.svelte";
@@ -20,13 +20,9 @@
   let modelsOpen = $state(false);
   let paletteOpen = $state(false);
   let activeView = $state<"workbench" | "receipts" | "settings">("workbench");
-  let ollamaConnected = $state(false);
   let model = $state(DEFAULT_MODEL);
   let activeModelName = $state<string>("");
   let fontSize = $state<"sm" | "md" | "lg">("md");
-
-  // Licence acceptance (blocking first-run modal)
-  let licenceAccepted = $state(true);
 
   // Theme state: "dark" (Pitch-Black Obsidian) | "light" (Academic Paper)
   let theme = $state<"dark" | "light">((typeof window !== "undefined" && (localStorage.getItem("vigyan_theme") as "dark" | "light")) || "dark");
@@ -88,11 +84,6 @@
   let modelsDrawerRef = $state<any>(null);
   let installedCount = $state<number>(1);
   let activeDownload = $state<DownloadInfo | null>(null);
-
-  // Telemetry preserved for diagnostics & tooltip inspections
-  let ramUsedGb = $state<number>(1.8);
-  let ramTotalGb = $state<number>(7.0);
-  let ramPercent = $state<number>(26);
   let initialCheckDone = false;
 
   async function handlePauseDownload(dl: any) {
@@ -123,30 +114,6 @@
     } catch (e) {}
   }
 
-  async function handleSegmentClick(fname: string) {
-    try {
-      const host = getAgentHost();
-      const token = getVigyanToken();
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) headers["X-Vigyan-Token"] = token;
-      const res = await fetch(`${host}/api/models/swap`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ filename: fname })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        activeModelName = data.active_model || fname;
-        model = activeModelName;
-      } else {
-        // Model not installed or RAM exceeded: open drawer to let user download or view guidance
-        modelsOpen = true;
-      }
-    } catch {
-      modelsOpen = true;
-    }
-  }
-
   async function handleCancelDownload(dl: any) {
     try {
       const host = getAgentHost();
@@ -163,22 +130,6 @@
 
   function openReceipt(meta: ReceiptMeta) {
     activeReceipt = meta;
-  }
-
-  async function acceptLicence() {
-    licenceAccepted = true;
-    try {
-      const host = getAgentHost();
-      const token = getVigyanToken();
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) headers["X-Vigyan-Token"] = token;
-      await fetch(`${host}/api/config`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ licence_accepted: true, accepted_at: new Date().toISOString() }),
-        signal: AbortSignal.timeout(4000),
-      });
-    } catch {}
   }
 
   function newChat() {
@@ -268,32 +219,8 @@
     };
     window.addEventListener("keydown", handleGlobalKeydown);
 
-    // Licence acceptance gate (personal non-commercial free tier)
-    (async () => {
-      try {
-        const host = getAgentHost();
-        const token = getVigyanToken();
-        const headers: Record<string, string> = {};
-        if (token) headers["X-Vigyan-Token"] = token;
-        const res = await fetch(`${host}/api/config`, { headers, signal: AbortSignal.timeout(4000) });
-        if (res.ok) {
-          const cfg = await res.json();
-          licenceAccepted = !!cfg.licence_accepted;
-        }
-      } catch {}
-    })();
-
     const check = async () => {
-      ollamaConnected = await checkOllamaStatus();
-      const tel = await fetchTelemetry();
-      if (tel) {
-        const ramP = tel.ram_used_pct ?? tel.ram_pct;
-        if (ramP !== undefined) ramPercent = Math.round(ramP);
-        if (tel.ram_total_gb) ramTotalGb = Math.round(tel.ram_total_gb * 10) / 10;
-        if (tel.ram_avail_gb) {
-          ramUsedGb = Math.round((ramTotalGb - tel.ram_avail_gb) * 10) / 10;
-        }
-      }
+      await checkOllamaStatus();
 
       // Check models catalog and first-run state
       try {
@@ -416,10 +343,6 @@
           {fontSize}
           {installedCount}
           {activeDownload}
-          onSelectModel={(m) => {
-            model = m;
-            activeModelName = m;
-          }}
           onStartDownload={() => {
             if (modelsDrawerRef?.downloadFlagship) {
               modelsDrawerRef.downloadFlagship();
@@ -486,8 +409,6 @@
   <SettingsPanel
     open={settingsOpen}
     onClose={() => (settingsOpen = false)}
-    {activeModelName}
-    onOpenModels={() => (modelsOpen = true)}
     onFontSizeChange={(size) => (fontSize = size)}
   />
   <!-- Command Palette (⌘K / Ctrl+K) -->
@@ -496,30 +417,4 @@
     onClose={() => (paletteOpen = false)}
     commands={paletteCommands}
   />
-
-  <!-- Licence first-run gate (personal non-commercial free tier) -->
-  {#if !licenceAccepted}
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
-      <div
-        class="w-[440px] rounded-[var(--r)] bg-[var(--surface)] border border-[var(--line)] p-5 shadow-2xl"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="licence-title"
-      >
-        <h2 id="licence-title" class="text-[15px] font-semibold text-[var(--text)] mb-2">Licence — Personal, Non-Commercial Free Tier</h2>
-        <p class="text-[12px] text-[var(--text-2)] leading-relaxed mb-4">
-          This software runs 100% locally and never sends your queries or documents to the cloud.
-          It is licensed for personal, non-commercial use. Downloading a model confirms you accept
-          these terms and the upstream model licences.
-        </p>
-        <button
-          onclick={acceptLicence}
-          class="w-full py-2 rounded-[var(--r)] bg-[var(--accent)] text-black text-[12px] font-semibold hover:opacity-90 transition-all cursor-pointer"
-        >
-          I Understand
-        </button>
-      </div>
-    </div>
-  {/if}
-
 </div>

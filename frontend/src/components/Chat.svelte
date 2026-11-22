@@ -23,7 +23,6 @@
     } | null;
     onStartDownload?: () => void;
     onOpenModels?: () => void;
-    onSelectModel?: (m: string) => void;
     onPauseDownload?: (dl: any) => void;
     onResumeDownload?: (dl: any) => void;
     onCancelDownload?: (dl: any) => void;
@@ -36,19 +35,11 @@
     activeDownload = null,
     onStartDownload,
     onOpenModels,
-    onSelectModel,
     onPauseDownload,
     onResumeDownload,
     onCancelDownload,
     onReceiptReady,
   }: Props = $props();
-
-  interface ActiveAttachment {
-    name: string;
-    size: number;
-    type: "image";
-    dataUrl: string;
-  }
 
   let input = $state("");
   let isStreaming = $state(false);
@@ -69,12 +60,20 @@
     textareaEl.style.height = Math.min(textareaEl.scrollHeight, 140) + "px";
   }
 
-  const STARTERS = [
-    { badge: "⚡", label: "Circuit Analysis", prompt: "Derive the step response and damping ratio of an underdamped series RLC circuit with R=20 Ohm, L=0.1 H, and C=100 uF." },
-    { badge: "∫", label: "Calculus Proof", prompt: "Evaluate the analytical integral of x^2 * exp(-x) dx from 0 to infinity using step-by-step SymPy derivation." },
-    { badge: "⚛", label: "Quantum Physics", prompt: "Derive the transmission coefficient T for quantum tunneling through a rectangular finite potential barrier of width a and height V0." },
-    { badge: "〰", label: "Differential Equation", prompt: "Solve the second-order differential equation m*x''(t) + c*x'(t) + k*x(t) = 0 for initial conditions x(0)=x0, x'(0)=0." },
+  const STARTER_PROMPTS = [
+    "integrate x^2 * exp(-x) from 0 to infinity",
+    "derivative of x^3 * sin(x) with step-by-step proof",
+    "derive step response for series RLC circuit"
   ];
+
+  function handleStarterClick(prompt: string) {
+    if (installedCount === 0) {
+      if (onStartDownload) onStartDownload();
+      else if (onOpenModels) onOpenModels();
+      return;
+    }
+    send(prompt);
+  }
 
   const fontClass: Record<"sm" | "md" | "lg", string> = {
     sm: "text-[13px]",
@@ -362,14 +361,10 @@
 
           <!-- Clean Text Suggestions (No noisy badges) -->
           <div class="flex flex-col items-center gap-1.5 mt-2 max-w-md w-full px-4">
-            {#each [
-              "integrate x^2 * exp(-x) from 0 to infinity",
-              "derivative of x^3 * sin(x) with step-by-step proof",
-              "derive step response for series RLC circuit"
-            ] as prompt}
+            {#each STARTER_PROMPTS as prompt}
               <button
                 type="button"
-                onclick={() => send(prompt)}
+                onclick={() => handleStarterClick(prompt)}
                 class="w-full text-left px-3.5 py-2 rounded-[var(--r)] bg-[var(--surface)] hover:bg-[var(--surface-card)] border border-[var(--line-2)] hover:border-[var(--line)] text-xs font-mono text-[var(--text-2)] hover:text-[var(--text)] transition-all cursor-pointer flex items-center justify-between group shadow-xs"
               >
                 <span>&gt; {prompt}</span>
@@ -654,7 +649,7 @@
             </div>
 
             <div class="flex items-center gap-2 flex-shrink-0 pl-2">
-              <span class="border border-[var(--line-2)] px-1 rounded text-[9.5px]">{isMac ? '⌘↵' : 'Ctrl+↵'}</span>
+              <span class="border border-[var(--line-2)] px-1.5 py-0.5 rounded text-[9.5px]">↵ to send · ⇧↵ for newline</span>
             </div>
           </div>
         </div>

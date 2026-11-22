@@ -255,4 +255,72 @@ def test_receipt_api_endpoints():
         assert isinstance(data["receipts"], list)
 
 
+def test_receipts_list_canonical_field_extraction():
+    """Verify that /api/receipts/list robustly extracts canonical fields from full and flat receipts."""
+    from bridge_server import start_neuro_symbolic_bridge_server, _SESSION_TOKEN
+    import derivation_receipt
+    port = start_neuro_symbolic_bridge_server(port=9186)
+    assert port is not None
+
+    receipts_dir = os.path.expanduser("~/.vigyan/receipts")
+    os.makedirs(receipts_dir, exist_ok=True)
+
+    # 1. Full receipt
+    full = derivation_receipt.generate_derivation_receipt(
+        question="int(x, x)",
+        expression="x",
+        exact_result="x**2/2",
+        latex_result="\\frac{x^2}{2}",
+        status="verified",
+    )
+    full_path = os.path.join(receipts_dir, "test_full.rcpt.json")
+    with open(full_path, "w", encoding="utf-8") as f:
+        json.dump(full, f)
+
+    # 2. Flat receipt
+    flat = {
+        "id": "flat-test-999",
+        "expression": "diff(x**3, x)",
+        "exact_result": "3*x**2",
+        "timestamp": "2026-03-01 10:00:00",
+        "cas_engine": "SymPy 1.14 AST",
+        "residual": "0.000e+00",
+        "status": "verified"
+    }
+    flat_path = os.path.join(receipts_dir, "test_flat.rcpt.json")
+    with open(flat_path, "w", encoding="utf-8") as f:
+        json.dump(flat, f)
+
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/receipts/list",
+            headers={"X-Vigyan-Token": _SESSION_TOKEN}
+        )
+        with urllib.request.urlopen(req) as resp:
+            assert resp.status == 200
+            data = json.loads(resp.read().decode("utf-8"))
+            items = {item["filename"]: item for item in data.get("receipts", [])}
+            
+            assert "test_full.rcpt.json" in items
+            full_item = items["test_full.rcpt.json"]
+            assert full_item["result"] == "x**2/2"
+            assert full_item["expression"] == "x"
+            assert full_item["residual"] == "0.000e+00"
+            assert "SymPy" in full_item["engine"]
+            assert full_item["status"] == "verified"
+
+            assert "test_flat.rcpt.json" in items
+            flat_item = items["test_flat.rcpt.json"]
+            assert flat_item["result"] == "3*x**2"
+            assert flat_item["expression"] == "diff(x**3, x)"
+            assert flat_item["engine"] == "SymPy 1.14 AST"
+            assert flat_item["status"] == "verified"
+    finally:
+        if os.path.isfile(full_path):
+            os.unlink(full_path)
+        if os.path.isfile(flat_path):
+            os.unlink(flat_path)
+
+
+
 

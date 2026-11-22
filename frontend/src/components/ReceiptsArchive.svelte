@@ -3,7 +3,7 @@
   // Displays every cryptographically verified derivation stored in ~/.vigyan/receipts.
   import { onMount } from "svelte";
   import { getAgentHost, getVigyanToken } from "../lib/ollama";
-  import type { ReceiptMeta } from "../lib/chatStore.svelte";
+  import type { ReceiptMeta, ReceiptStatus } from "../lib/chatStore.svelte";
 
   interface Props {
     onInspectReceipt: (receipt: ReceiptMeta) => void;
@@ -193,19 +193,32 @@
                   {item.hash}…
                 </td>
                 <td class="py-2.5 px-3.5 whitespace-nowrap text-center">
-                  <span class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-[var(--ok)]/10 text-[var(--ok)] border border-[var(--ok)]/20">
-                    <span>✓</span> Verified
-                  </span>
+                  {#if item.status === 'verified'}
+                    <span class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-[var(--ok)]/10 text-[var(--ok)] border border-[var(--ok)]/20">
+                      <span>✓</span> Verified
+                    </span>
+                  {:else if item.status === 'unable_to_check'}
+                    <span class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                      <span>⚠</span> Unable to check
+                    </span>
+                  {:else}
+                    <span class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-zinc-500/10 text-zinc-400 border border-zinc-500/20">
+                      <span>?</span> Unverified
+                    </span>
+                  {/if}
                 </td>
                 <td class="py-2.5 px-3.5 whitespace-nowrap text-right select-none">
                   <div class="inline-flex items-center gap-1.5 text-[11px]">
                     <button
                       onclick={() => onInspectReceipt({
-                        receiptId: item.hash,
                         hash: item.id,
                         filePath: item.filePath,
-                        sympyAxioms: [item.expression],
-                        verified: true
+                        exactAnalytical: item.result,
+                        expression: item.expression,
+                        residual: String(item.residual),
+                        sympyVersion: item.engine,
+                        timestamp: item.timestamp,
+                        status: (item.status as ReceiptStatus) || "verified"
                       })}
                       class="px-2 py-0.5 rounded bg-white/[0.05] hover:bg-white/[0.1] hover:text-[var(--text)] border border-[var(--line)] transition-colors cursor-pointer"
                       title="Open in Inspector Drawer"

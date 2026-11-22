@@ -3,7 +3,6 @@
   import StemInlineCard from "./StemInlineCard.svelte";
   import AttachmentCard from "./AttachmentCard.svelte";
   import InlineArtifactPill from "./InlineArtifactPill.svelte";
-  import ReceiptBadge from "./ReceiptBadge.svelte";
   import { getAgentHost, getVigyanToken } from "../lib/ollama";
   import type { ToolResult } from "../lib/ollama";
   import type { Attachment, Digest, ReceiptStatus, ReceiptMeta } from "../lib/chatStore.svelte";
@@ -15,16 +14,13 @@
     content: string;
     streaming?: boolean;
     toolResults?: ToolResult[];
-    sympyGrounding?: string;
     attachment?: Attachment;
     digest?: Digest;
     artifact?: Artifact;
     receiptStatus?: ReceiptStatus;
     receiptMeta?: ReceiptMeta;
-    canTrimPrior?: boolean;
     onAction?: (actionText: string) => void;
     onDelete?: (id: string) => void;
-    onTrimPrior?: (id: string) => void;
     onReceiptClick?: (meta: ReceiptMeta) => void;
   }
   let {
@@ -33,16 +29,13 @@
     content,
     streaming = false,
     toolResults = [],
-    sympyGrounding,
     attachment,
     digest,
     artifact,
     receiptStatus,
     receiptMeta,
-    canTrimPrior = false,
     onAction,
     onDelete,
-    onTrimPrior,
     onReceiptClick,
   }: Props = $props();
 
@@ -216,7 +209,7 @@
             class="text-[10px] font-mono text-[var(--accent)] hover:underline cursor-pointer px-1 py-0.5"
             title="Inspect derivation receipt details"
           >
-            #{receiptMeta.receiptId || receiptMeta.hash?.slice(7, 13) || 'CAS'}
+            #{receiptMeta.hash?.replace('sha256:', '').slice(0, 8) || 'CAS'}
           </button>
         {/if}
 
@@ -241,6 +234,14 @@
           </button>
 
           {#if showMenu}
+            <div
+              class="fixed inset-0 z-30 cursor-default"
+              onclick={() => (showMenu = false)}
+              onkeydown={(e) => e.key === "Escape" && (showMenu = false)}
+              role="button"
+              tabindex="0"
+              aria-label="Dismiss menu"
+            ></div>
             <div
               class="absolute right-0 top-6 z-40 w-36 bg-[var(--surface-card)] border border-[var(--line)] rounded-[var(--r)] shadow-xl py-1 text-[11px] font-mono select-none"
             >
@@ -287,13 +288,13 @@
     </div>
 
     {#if digest}
-      <div class="mb-3 p-3 rounded-[var(--r)] bg-white/[0.03] border border-white/10 space-y-2">
+      <div class="mb-3 p-3 rounded-[var(--r)] bg-[var(--surface-card)] border border-[var(--line)] space-y-2">
         <div class="flex items-center justify-between text-xs">
           <span class="font-semibold text-[var(--text)] flex items-center gap-1.5">
-            <span class="text-[#10b981]">⬡</span>
+            <span class="text-[var(--ok)]">⬡</span>
             <span>Engineering Digest: {digest.filename}</span>
           </span>
-          <span class="text-[10px] text-[#10b981] bg-[#10b981]/10 px-2 py-0.5 rounded border border-[#10b981]/20 font-mono">
+          <span class="text-[10px] text-[var(--ok)] bg-[var(--ok)]/10 px-2 py-0.5 rounded border border-[var(--ok)]/20 font-mono">
             Document Analyzed
           </span>
         </div>
@@ -305,7 +306,7 @@
         {#if digest.metrics && digest.metrics.length > 0}
           <div class="flex flex-wrap gap-1.5 pt-1">
             {#each digest.metrics as m}
-              <span class="text-[11px] font-mono bg-white/[0.05] border border-white/10 text-[var(--text)] px-2 py-0.5 rounded select-text">
+              <span class="text-[11px] font-mono bg-[var(--surface)] border border-[var(--line)] text-[var(--text)] px-2 py-0.5 rounded select-text">
                 {m}
               </span>
             {/each}
@@ -313,12 +314,12 @@
         {/if}
 
         {#if digest.actions && digest.actions.length > 0}
-          <div class="pt-2 border-t border-white/[0.06] flex flex-wrap gap-2">
+          <div class="pt-2 border-t border-[var(--line)] flex flex-wrap gap-2">
             {#each digest.actions as act}
               <button
                 type="button"
                 onclick={() => onAction?.(act)}
-                class="flex items-center gap-1.5 px-3 py-1 rounded bg-white text-black hover:bg-slate-200 text-xs font-semibold shadow transition-all cursor-pointer"
+                class="flex items-center gap-1.5 px-3 py-1 rounded bg-[var(--text)] text-[var(--bg)] hover:opacity-90 text-xs font-semibold shadow-xs transition-all cursor-pointer"
               >
                 <span>⬡</span>
                 <span>{act}</span>

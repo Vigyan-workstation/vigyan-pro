@@ -32,7 +32,7 @@ export function renderMath(text: string): string {
   src = src.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
     const safeCode = escapeHtml(code.trim());
     return makePlaceholder(
-      `<pre class="bg-s1 border border-b2 rounded-lg p-3 my-2 overflow-x-auto text-xs font-mono text-platinum"><code>${safeCode}</code></pre>`
+      `<pre class="bg-[var(--surface-card)] border border-[var(--line)] rounded-lg p-3 my-2 overflow-x-auto text-xs font-mono text-[var(--text)]"><code>${safeCode}</code></pre>`
     );
   });
 
@@ -73,7 +73,7 @@ export function renderMath(text: string): string {
     // H2: ## ...
     if (trimmed.startsWith("## ")) {
       formattedLines.push(
-        `<div class="mt-3 mb-1.5 text-sm font-bold text-platinum tracking-wide">${escapeHtml(trimmed.slice(3))}</div>`
+        `<div class="mt-3 mb-1.5 text-sm font-bold text-[var(--text)] tracking-wide">${escapeHtml(trimmed.slice(3))}</div>`
       );
       continue;
     }
@@ -81,7 +81,7 @@ export function renderMath(text: string): string {
     // H1: # ...
     if (trimmed.startsWith("# ")) {
       formattedLines.push(
-        `<div class="mt-4 mb-2 text-base font-bold text-platinum tracking-tight">${escapeHtml(trimmed.slice(2))}</div>`
+        `<div class="mt-4 mb-2 text-base font-bold text-[var(--text)] tracking-tight">${escapeHtml(trimmed.slice(2))}</div>`
       );
       continue;
     }
@@ -90,7 +90,7 @@ export function renderMath(text: string): string {
     const numMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
     if (numMatch) {
       formattedLines.push(
-        `<div class="flex items-start gap-2 my-1 text-platinum"><span class="font-mono text-xs text-muted min-w-[1.2rem] mt-0.5">${numMatch[1]}.</span><span>${formatInline(numMatch[2])}</span></div>`
+        `<div class="flex items-start gap-2 my-1 text-[var(--text)]"><span class="font-mono text-xs text-[var(--text-2)] min-w-[1.2rem] mt-0.5">${numMatch[1]}.</span><span>${formatInline(numMatch[2])}</span></div>`
       );
       continue;
     }
@@ -99,7 +99,7 @@ export function renderMath(text: string): string {
     const bulletMatch = trimmed.match(/^[-*•]\s+(.*)$/);
     if (bulletMatch) {
       formattedLines.push(
-        `<div class="flex items-start gap-2 my-1 pl-2 text-muted"><span class="text-dimmed mt-1">•</span><span class="text-platinum">${formatInline(bulletMatch[1])}</span></div>`
+        `<div class="flex items-start gap-2 my-1 pl-2 text-[var(--text-2)]"><span class="text-[var(--text-3)] mt-1">•</span><span class="text-[var(--text)]">${formatInline(bulletMatch[1])}</span></div>`
       );
       continue;
     }
@@ -111,7 +111,7 @@ export function renderMath(text: string): string {
     }
 
     // Regular paragraph
-    formattedLines.push(`<p class="my-1 text-platinum leading-relaxed">${formatInline(line)}</p>`);
+    formattedLines.push(`<p class="my-1 text-[var(--text)] leading-relaxed">${formatInline(line)}</p>`);
   }
 
   let finalHtml = formattedLines.join("");
@@ -127,7 +127,7 @@ export function renderMath(text: string): string {
 function formatInline(str: string): string {
   let s = escapeHtml(str);
   // Bold **...**
-  s = s.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-platinum">$1</strong>');
+  s = s.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-[var(--text)]">$1</strong>');
   // Inline code `...`
   s = s.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
   return s;
@@ -135,7 +135,7 @@ function formatInline(str: string): string {
 
 function renderKatexSafe(tex: string, displayMode: boolean): string {
   if (typeof katex === "undefined") {
-    return `<code class="text-muted font-mono">${escapeHtml(tex)}</code>`;
+    return `<code class="text-[var(--text-2)] font-mono">${escapeHtml(tex)}</code>`;
   }
   try {
     return katex.renderToString(tex, {
@@ -143,7 +143,7 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
       displayMode,
     });
   } catch {
-    return `<code class="text-muted font-mono">${escapeHtml(tex)}</code>`;
+    return `<code class="text-[var(--text-2)] font-mono">${escapeHtml(tex)}</code>`;
   }
 }
 

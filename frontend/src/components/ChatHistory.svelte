@@ -93,12 +93,12 @@
     <button
       type="button"
       onclick={onNewChat}
-      class="w-full flex items-center justify-center gap-2 py-1.5 rounded-[var(--r)] bg-white/[0.06] hover:bg-white/[0.12] text-[12px] font-medium text-[var(--text)] transition-all cursor-pointer border border-white/[0.08]"
+      class="w-full flex items-center justify-center gap-2 py-1.5 rounded-[var(--r)] bg-[var(--surface-card)] hover:bg-[var(--line-2)] text-[12px] font-medium text-[var(--text)] transition-all cursor-pointer border border-[var(--line)]"
       title="Start a new derivation thread ({isMac ? '⌘' : 'Ctrl+'}N)"
     >
       <span class="text-[var(--accent)] leading-none">+</span>
       New Derivation
-      <span class="text-[9px] font-mono text-[var(--text-3)] border border-white/[0.08] rounded px-1">
+      <span class="text-[9px] font-mono text-[var(--text-3)] border border-[var(--line)] rounded px-1">
         {isMac ? "⌘N" : "Ctrl+N"}
       </span>
     </button>
@@ -119,8 +119,8 @@
             role="button"
             tabindex="0"
             class="group flex items-center gap-1.5 px-2 py-1.5 rounded-[var(--r)] cursor-pointer transition-colors duration-[130ms] {s.id === activeSessionId
-              ? 'bg-white/[0.08] text-white'
-              : 'text-[var(--text-2)] hover:bg-white/[0.04] hover:text-[var(--text)]'}"
+              ? 'bg-[var(--line-2)] text-[var(--text)] font-medium'
+              : 'text-[var(--text-2)] hover:bg-[var(--line)] hover:text-[var(--text)]'}"
             onclick={() => onSelectSession(s.id)}
             onkeydown={(e) => (e.key === "Enter" || e.key === " ") && onSelectSession(s.id)}
             title={s.title}
@@ -130,7 +130,7 @@
             <button
               type="button"
               tabindex="-1"
-              class="hidden group-hover:flex w-4 h-4 items-center justify-center rounded text-[var(--text-3)] hover:text-[var(--err)] hover:bg-white/[0.08] flex-shrink-0 cursor-pointer"
+              class="hidden group-hover:flex w-4 h-4 items-center justify-center rounded text-[var(--text-3)] hover:text-[var(--err)] hover:bg-[var(--line-2)] flex-shrink-0 cursor-pointer"
               onclick={(e) => handleDelete(e, s.id)}
               title="Delete session"
               aria-label="Delete session {s.title}"

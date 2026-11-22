@@ -193,14 +193,26 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
                         try:
                             with open(fpath, "r", encoding="utf-8") as rf:
                                 data = json.load(rf)
+                            deriv = data.get("derivation")
+                            first_step = deriv[0] if (isinstance(deriv, list) and len(deriv) > 0 and isinstance(deriv[0], dict)) else {}
+                            verif = data.get("verification") if isinstance(data.get("verification"), dict) else {}
+                            toolchain = data.get("toolchain") if isinstance(data.get("toolchain"), dict) else None
+
+                            r_result = first_step.get("exact_analytical") or data.get("exact_result") or data.get("result", "")
+                            r_expr = first_step.get("expression") or data.get("expression") or data.get("question", "")
+                            r_residual = verif.get("residual_error") or data.get("residual", "0.000e+00")
+                            r_timestamp = data.get("created_at") or data.get("timestamp") or time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(fpath)))
+                            r_engine = f"SymPy {toolchain.get('sympy', '1.14')} AST" if toolchain else data.get("cas_engine", "SymPy 1.14 AST")
+                            r_status = data.get("status") or ("verified" if verif.get("status") == "PASSED" else "unverified")
+
                             receipt_items.append({
                                 "id": data.get("id", ""),
-                                "timestamp": data.get("timestamp") or time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(fpath))),
-                                "expression": data.get("expression") or data.get("question", ""),
-                                "result": data.get("exact_result", ""),
-                                "status": data.get("status", "verified"),
-                                "engine": data.get("cas_engine", "SymPy 1.14 AST"),
-                                "residual": data.get("residual", 0),
+                                "timestamp": r_timestamp,
+                                "expression": r_expr,
+                                "result": r_result,
+                                "status": r_status,
+                                "engine": r_engine,
+                                "residual": r_residual,
                                 "hash": data.get("id", "").replace("sha256:", "")[:16],
                                 "filePath": fpath,
                                 "filename": fname,

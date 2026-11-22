@@ -5,11 +5,11 @@
     text: string;
     streaming: boolean;
     done: boolean;
-    sympyGrounding?: string;
   }
-  let { text, streaming, done, sympyGrounding }: Props = $props();
+  let { text, streaming, done }: Props = $props();
 
-  let expanded = $state(true);
+  // svelte-ignore state_referenced_locally
+  let expanded = $state(!done);
 
   // Clean raw logger tokens or debug traces into plain human thought text
   const cleanThinkingText = $derived(
@@ -28,7 +28,8 @@
 
   $effect(() => {
     if (done && !streaming) {
-      setTimeout(() => { expanded = false; }, 900);
+      const timer = setTimeout(() => { expanded = false; }, 900);
+      return () => clearTimeout(timer);
     }
   });
 </script>

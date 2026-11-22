@@ -15,6 +15,8 @@ export interface ReceiptMeta {
   timestamp?: string;
   filePath?: string;
   exactAnalytical?: string;
+  expression?: string;
+  question?: string;
   modelName?: string;
   status?: ReceiptStatus;
   casReason?: string;

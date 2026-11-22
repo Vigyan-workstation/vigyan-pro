@@ -782,8 +782,6 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "font_size": "md",
     "auto_open_canvas": True,
     "hf_token": "",
-    "licence_accepted": False,
-    "accepted_at": "",
 }
 
 

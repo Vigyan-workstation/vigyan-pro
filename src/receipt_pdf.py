@@ -74,11 +74,11 @@ def receipt_lines(receipt: Dict[str, Any], source_path: str = "") -> List[str]:
 
     rid = str(receipt.get("id", ""))
     hw_lines.append(_kv("Receipt ID", rid))
-    hw_lines.append(_kv("Created", receipt.get("created_at", "")))
+    hw_lines.append(_kv("Created", str(receipt.get("created_at") or receipt.get("timestamp") or "")))
     if source_path:
         hw_lines.append(_kv("File", source_path))
 
-    question = str(receipt.get("question", ""))
+    question = str(receipt.get("question") or receipt.get("expression") or "")
     if question:
         hw_lines.append("")
         hw_lines.append("Question:")
@@ -87,11 +87,23 @@ def receipt_lines(receipt: Dict[str, Any], source_path: str = "") -> List[str]:
 
     planner = receipt.get("planner", {}) or {}
     toolchain = receipt.get("toolchain", {}) or {}
-    hw_lines.append(_kv("Model", planner.get("model", "")))
-    hw_lines.append(_kv("Quant", planner.get("quant", "")))
-    hw_lines.append(_kv("SymPy CAS", toolchain.get("sympy", "1.14.0")))
+    hw_lines.append(_kv("Model", str(planner.get("model") or receipt.get("model") or receipt.get("planner_model") or "")))
+    hw_lines.append(_kv("Quant", str(planner.get("quant") or receipt.get("quant") or "")))
+    hw_lines.append(_kv("SymPy CAS", str(toolchain.get("sympy") or receipt.get("cas_engine") or receipt.get("engine") or "1.14.0")))
 
     derivation = receipt.get("derivation", []) or []
+    if not derivation:
+        expr = str(receipt.get("expression") or receipt.get("question") or "")
+        exact = str(receipt.get("exact_analytical") or receipt.get("exact_result") or receipt.get("result") or "")
+        if expr or exact:
+            derivation = [{
+                "step": 0,
+                "expression": expr,
+                "exact_analytical": exact,
+                "latex": receipt.get("latex") or receipt.get("latex_result") or "",
+                "numeric_approx": receipt.get("numeric_approx"),
+            }]
+
     hw_lines.append("")
     hw_lines.append(f"Derivation ({len(derivation)} step(s)):")
     for step in derivation:
@@ -108,11 +120,12 @@ def receipt_lines(receipt: Dict[str, Any], source_path: str = "") -> List[str]:
         hw_lines.append("")
 
     verification = receipt.get("verification", {}) or {}
-    v_status = verification.get("status", "PASSED")
-    status_label = "PASSED (CAS Verified)" if v_status == "PASSED" else ("UNABLE TO CHECK" if v_status == "UNABLE_TO_CHECK" else "UNVERIFIED (LLM heuristic)")
+    v_status = verification.get("status") or ("PASSED" if receipt.get("status") == "verified" else receipt.get("status", "PASSED"))
+    status_label = "PASSED (CAS Verified)" if v_status in ("PASSED", "verified") else ("UNABLE TO CHECK" if v_status in ("UNABLE_TO_CHECK", "unable_to_check") else "UNVERIFIED (LLM heuristic)")
     hw_lines.append(_kv("Verification Status", status_label))
-    hw_lines.append(_kv("Symbolic Check", verification.get("symbolic", "")))
-    hw_lines.append(_kv("Residual Error", verification.get("residual_error", "0.000e+00")))
+    hw_lines.append(_kv("Symbolic Check", str(verification.get("symbolic", ""))))
+    res_err = str(verification.get("residual_error") or receipt.get("residual") or "0.000e+00")
+    hw_lines.append(_kv("Residual Error", res_err))
 
     limitations = receipt.get("limitations", []) or []
     if limitations:
@@ -133,7 +146,7 @@ def receipt_lines(receipt: Dict[str, Any], source_path: str = "") -> List[str]:
 
     hw_lines.append("")
     hw_lines.append("=" * 68)
-    hw_lines.append("Free Academic Edition • Download Vigyan Pro: https://experimentlab.in")
+    hw_lines.append("Vigyan Pro Workstation • Download Vigyan Pro: https://experimentlab.in")
     hw_lines.append("Zero Cloud Egress • 100% On-Device Deterministic Science Workstation")
     return hw_lines
 

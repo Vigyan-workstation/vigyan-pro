@@ -11,42 +11,18 @@
   interface Props {
     open: boolean;
     onClose: () => void;
-    activeModelName?: string;
-    onOpenModels?: () => void;
     onFontSizeChange?: (size: "sm" | "md" | "lg") => void;
   }
 
   let {
     open,
     onClose,
-    activeModelName = "",
-    onOpenModels,
     onFontSizeChange,
   }: Props = $props();
 
   // Pure 4-Row State
   let responseStyle = $state<"precise" | "balanced" | "creative">("precise");
   let fontSize = $state<"sm" | "md" | "lg">("md");
-
-  // Edition & Licensing State
-  let licenseTier = $state<"academic" | "enterprise">("academic");
-  let licenseKey = $state<string>("");
-
-  function saveLicenseKey() {
-    if (!licenseKey.trim()) {
-      licenseTier = "academic";
-      try {
-        localStorage.removeItem("vigyan_license_key");
-      } catch {}
-      showNotice("Reverted to Academic Edition");
-      return;
-    }
-    try {
-      localStorage.setItem("vigyan_license_key", licenseKey.trim());
-    } catch {}
-    licenseTier = "enterprise";
-    showNotice("Enterprise Seat License Activated");
-  }
 
   // Storage Stats
   let storageStats = $state<{
@@ -110,14 +86,6 @@
         if (localFont) fontSize = localFont;
       } catch {}
     }
-
-    try {
-      const savedKey = localStorage.getItem("vigyan_license_key");
-      if (savedKey) {
-        licenseKey = savedKey;
-        licenseTier = "enterprise";
-      }
-    } catch {}
   }
 
   async function refreshStorage() {
@@ -233,8 +201,6 @@
       showNotice("Reset failed");
     }
   }
-
-  const handleClearChat = handleResetChat;
 
   $effect(() => {
     if (open) {
@@ -382,7 +348,7 @@
     <div class="space-y-2.5 pt-2 border-t border-[var(--line)]">
       <span class="text-xs font-medium text-[var(--text)] block">Conversation History</span>
       <button
-        onclick={handleClearChat}
+        onclick={handleResetChat}
         class="w-full py-2.5 px-4 rounded-[var(--r)] text-xs font-mono transition-all border cursor-pointer {confirmClearChat
           ? 'bg-rose-500 text-white border-rose-500 font-semibold'
           : 'bg-[var(--surface-card)] border-[var(--line)] text-[var(--text-2)] hover:text-[var(--text)] hover:border-[var(--text-3)]/40'}"
@@ -391,49 +357,13 @@
       </button>
     </div>
 
-    <!-- Row 5: Edition & Commercial Licensing -->
-    <div class="space-y-2.5 pt-2 border-t border-[var(--line)]">
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-medium text-[var(--text)]">Workstation Edition</span>
-        <span class="text-[10px] font-mono px-2 py-0.5 rounded-full {licenseTier === 'enterprise' ? 'bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30' : 'bg-[var(--ok)]/15 text-[var(--ok)] border border-[var(--ok)]/30'}">
-          {licenseTier === 'enterprise' ? 'Enterprise Seat' : 'Academic & Research'}
-        </span>
-      </div>
-
-      <div class="p-3 bg-[var(--surface-card)] border border-[var(--line)] rounded-[var(--r)] space-y-2 text-xs">
-        <div class="text-[11px] text-[var(--text-2)] leading-relaxed font-mono">
-          {#if licenseTier === 'enterprise'}
-            <p class="text-[var(--accent)] font-medium">✓ Enterprise Workstation Activated</p>
-            <p class="text-[10px] text-[var(--text-3)] mt-0.5">Multi-seat model cache, remote Slurm HPC dispatch, and priority enterprise support enabled.</p>
-          {:else}
-            <p class="text-[var(--text-2)]">100% Free &amp; Open Verification Edition. For institutional multi-seat licenses or HPC cluster dispatch, enter your license key.</p>
-          {/if}
-        </div>
-
-        <div class="flex items-center gap-2 pt-1">
-          <input
-            type="text"
-            bind:value={licenseKey}
-            placeholder="Enter Workstation Seat Key..."
-            class="flex-1 bg-[var(--surface)] border border-[var(--line)] rounded-[var(--r)] px-3 py-1.5 text-xs text-[var(--text)] placeholder-[var(--text-3)] outline-none focus:border-[var(--accent)] font-mono"
-          />
-          <button
-            onclick={saveLicenseKey}
-            class="px-3 py-1.5 rounded-[var(--r)] text-xs font-mono font-medium bg-[var(--text)] text-[var(--bg)] hover:opacity-90 transition-all cursor-pointer flex-shrink-0"
-          >
-            Apply
-          </button>
-        </div>
-      </div>
-    </div>
-
   </div>
 
   <!-- Minimal Executive Footer -->
-  <div class="px-6 py-4 border-t border-white/[0.08] bg-[#040608] flex items-center justify-between text-[11px] text-neutral-400 flex-shrink-0">
+  <div class="px-6 py-4 border-t border-[var(--line)] bg-[var(--surface-card)] flex items-center justify-between text-[11px] text-[var(--text-3)] flex-shrink-0">
     <div class="flex items-center gap-2">
-      <span class="font-medium text-white">Vigyan Pro</span>
-      <span class="bg-white/10 px-2 py-0.5 rounded-full text-[10px] text-white">v5.0.8</span>
+      <span class="font-medium text-[var(--text)]">Vigyan Pro</span>
+      <span class="bg-[var(--line-2)] px-2 py-0.5 rounded-full text-[10px] text-[var(--text-2)]">v5.0.8</span>
     </div>
     <span>100% Offline • Zero Cloud Egress</span>
   </div>
