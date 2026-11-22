@@ -44,7 +44,7 @@
         <!-- Header -->
         <button
           onclick={() => (expanded = false)}
-          class="w-full flex items-center justify-between px-3.5 py-2.5 bg-[var(--surface)] hover:bg-white/[0.04] transition-colors cursor-pointer select-none"
+          class="w-full flex items-center justify-between px-3.5 py-2.5 bg-[var(--surface)] hover:bg-[var(--line-2)] transition-colors cursor-pointer select-none"
         >
           <div class="flex items-center gap-2.5">
             {#if streaming}
@@ -84,7 +84,7 @@
       <!-- Collapsed Linear Pill -->
       <button
         onclick={() => (expanded = true)}
-        class="flex items-center gap-2 px-3 py-1 rounded-[var(--r)] bg-white/[0.04] border border-[var(--line)] hover:border-[var(--accent)]/40 text-xs font-mono text-[var(--text-2)] hover:text-[var(--text)] transition-all shadow-xs cursor-pointer"
+        class="flex items-center gap-2 px-3 py-1 rounded-[var(--r)] bg-[var(--surface-card)] border border-[var(--line)] hover:border-[var(--accent)]/40 text-xs font-mono text-[var(--text-2)] hover:text-[var(--text)] transition-all shadow-xs cursor-pointer"
       >
         <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent)]"></span>
         <span class="font-medium">

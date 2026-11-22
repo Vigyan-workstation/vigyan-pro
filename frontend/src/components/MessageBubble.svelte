@@ -176,7 +176,7 @@
 
 {#if isUser}
   <!-- Linear-Style Terminal User Query -->
-  <div class="turn group flex items-start gap-2.5 py-2 px-3 rounded-[var(--r)] hover:bg-white/[0.03] transition-colors border border-transparent hover:border-[var(--line-2)] my-1.5 select-text">
+  <div class="turn group flex items-start gap-2.5 py-2 px-3 rounded-[var(--r)] hover:bg-[var(--line-2)] transition-colors border border-transparent hover:border-[var(--line-2)] my-1.5 select-text">
     <span class="text-[var(--accent)] font-mono text-[14px] font-bold select-none leading-none pt-0.5">&gt;</span>
     <div class="flex-1 min-w-0">
       {#if attachment}
@@ -197,7 +197,7 @@
   </div>
 {:else}
   <!-- Linear-Style Scientific Execution Card -->
-  <div class="execution-card my-2.5 p-4 rounded-[var(--r)] bg-[var(--surface)] border border-[var(--line)] shadow-xs transition-all hover:border-white/15 spring-card-in group">
+  <div class="execution-card my-2.5 p-4 rounded-[var(--r)] bg-[var(--surface)] border border-[var(--line)] shadow-xs transition-all hover:border-[var(--text-3)]/30 spring-card-in group">
     <!-- Meta Bar with CAS Status & Stealth Micro-Actions -->
     <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-[var(--line-2)] text-[11px] font-mono select-none">
       <div class="flex items-center gap-2">
@@ -223,7 +223,7 @@
         <button
           type="button"
           onclick={handleCopy}
-          class="px-1.5 py-0.5 rounded text-[10px] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-white/[0.06] transition-colors cursor-pointer"
+          class="px-1.5 py-0.5 rounded text-[10px] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] transition-colors cursor-pointer"
           title="Copy calculation output"
         >
           {copied ? "Copied" : "Copy"}
@@ -234,7 +234,7 @@
           <button
             type="button"
             onclick={(e) => { e.stopPropagation(); showMenu = !showMenu; }}
-            class="w-5 h-5 flex items-center justify-center rounded text-[var(--text-3)] hover:text-[var(--text)] hover:bg-white/[0.06] transition-colors cursor-pointer text-[12px] leading-none"
+            class="w-5 h-5 flex items-center justify-center rounded text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] transition-colors cursor-pointer text-[12px] leading-none"
             title="Actions (Export PDF, JSON, LaTeX)"
           >
             ···
@@ -248,7 +248,7 @@
                 <button
                   type="button"
                   onclick={() => { showMenu = false; handleCopyLatex(); }}
-                  class="w-full text-left px-3 py-1.5 hover:bg-white/[0.06] hover:text-[var(--text)] transition-colors cursor-pointer"
+                  class="w-full text-left px-3 py-1.5 hover:bg-[var(--line-2)] hover:text-[var(--text)] transition-colors cursor-pointer"
                 >
                   {copiedLatex ? "LaTeX Copied" : "Copy LaTeX"}
                 </button>
@@ -258,14 +258,14 @@
                   type="button"
                   onclick={() => { showMenu = false; handleDownloadPdf(); }}
                   disabled={downloadingPdf}
-                  class="w-full text-left px-3 py-1.5 hover:bg-white/[0.06] hover:text-[var(--text)] transition-colors cursor-pointer text-[var(--accent)]"
+                  class="w-full text-left px-3 py-1.5 hover:bg-[var(--line-2)] hover:text-[var(--text)] transition-colors cursor-pointer text-[var(--accent)]"
                 >
                   {downloadingPdf ? "Generating PDF…" : "Export PDF"}
                 </button>
                 <button
                   type="button"
                   onclick={() => { showMenu = false; handleDownloadJson(); }}
-                  class="w-full text-left px-3 py-1.5 hover:bg-white/[0.06] hover:text-[var(--text)] transition-colors cursor-pointer"
+                  class="w-full text-left px-3 py-1.5 hover:bg-[var(--line-2)] hover:text-[var(--text)] transition-colors cursor-pointer"
                 >
                   Download JSON
                 </button>
@@ -397,10 +397,10 @@
   :global(.prose-vigyan .inline-code) {
     font-family: "SF Mono", "Cascadia Code", "Fira Code", monospace;
     font-size: 0.88em;
-    background: rgba(255, 255, 255, 0.07);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--surface-card);
+    border: 1px solid var(--line);
     border-radius: 4px;
     padding: 0.15em 0.4em;
-    color: #e2e8f0;
+    color: var(--text);
   }
 </style>

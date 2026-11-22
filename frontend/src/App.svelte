@@ -51,6 +51,40 @@
   // Receipt inspector state
   let activeReceipt = $state<ReceiptMeta | null>(null);
 
+  // Proportional Zoom Engine (0.7 - 1.8x)
+  let zoomLevel = $state<number>(
+    typeof window !== "undefined"
+      ? parseFloat(localStorage.getItem("vigyan_zoom") || "1.0")
+      : 1.0
+  );
+  let showZoomHud = $state(false);
+  let zoomHudTimer: any = null;
+
+  function triggerZoomHud() {
+    showZoomHud = true;
+    if (zoomHudTimer) clearTimeout(zoomHudTimer);
+    zoomHudTimer = setTimeout(() => {
+      showZoomHud = false;
+    }, 1200);
+  }
+
+  function changeZoom(delta: number) {
+    const next = Math.round((zoomLevel + delta) * 10) / 10;
+    zoomLevel = Math.max(0.7, Math.min(1.8, next));
+    if (typeof window !== "undefined") {
+      localStorage.setItem("vigyan_zoom", zoomLevel.toFixed(1));
+    }
+    triggerZoomHud();
+  }
+
+  function resetZoom() {
+    zoomLevel = 1.0;
+    if (typeof window !== "undefined") {
+      localStorage.setItem("vigyan_zoom", "1.0");
+    }
+    triggerZoomHud();
+  }
+
   let modelsDrawerRef = $state<any>(null);
   let installedCount = $state<number>(1);
   let activeDownload = $state<DownloadInfo | null>(null);
@@ -190,7 +224,16 @@
 
     const handleGlobalKeydown = (e: KeyboardEvent) => {
       const isMeta = e.metaKey || e.ctrlKey;
-      if (isMeta && e.key === "1") {
+      if (isMeta && (e.key === "=" || e.key === "+")) {
+        e.preventDefault();
+        changeZoom(0.1);
+      } else if (isMeta && (e.key === "-" || e.key === "_")) {
+        e.preventDefault();
+        changeZoom(-0.1);
+      } else if (isMeta && e.key === "0") {
+        e.preventDefault();
+        resetZoom();
+      } else if (isMeta && e.key === "1") {
         e.preventDefault();
         activeView = "workbench";
       } else if (isMeta && (e.key === "2" || (e.shiftKey && e.key.toLowerCase() === "r"))) {
@@ -292,8 +335,15 @@
 
 <div
   class="h-screen w-screen bg-[var(--bg)] text-[var(--text)] overflow-hidden font-sans"
-  style="display: grid; grid-template-rows: 38px 1fr; grid-template-columns: 220px minmax(0, 1fr){activeReceipt ? ' 264px' : ''};"
+  style="zoom: {zoomLevel}; display: grid; grid-template-rows: 38px 1fr; grid-template-columns: 220px minmax(0, 1fr){activeReceipt ? ' 264px' : ''};"
 >
+
+  <!-- Transient Zoom Level HUD -->
+  {#if showZoomHud}
+    <div class="zoom-hud">
+      Zoom: {Math.round(zoomLevel * 100)}%
+    </div>
+  {/if}
 
   <!-- Minimal Hardware Titlebar: 38px Clean Bar -->
   <header class="h-[38px] flex items-center justify-between px-4 border-b border-[var(--line)] bg-[var(--surface)] select-none text-xs font-mono" style="grid-column: 1 / -1;">
@@ -308,10 +358,10 @@
     <div class="flex items-center">
       <button
         onclick={() => (modelsOpen = !modelsOpen)}
-        class="flex items-center gap-1.5 px-3 py-1 rounded-[var(--r)] bg-white/[0.04] hover:bg-white/[0.08] text-[11px] text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] transition-all cursor-pointer"
+        class="flex items-center gap-1.5 px-3 py-1 rounded-[var(--r)] bg-[var(--surface-card)] hover:bg-[var(--line)] text-[11px] text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] transition-all cursor-pointer font-mono"
         title="Active computation model — click to switch or download"
       >
-        <span>{activeModelName ? (activeModelName.toLowerCase().includes('7b') ? '7B Production' : (activeModelName.toLowerCase().includes('4b') ? '4B Daily' : (activeModelName.toLowerCase().includes('12b') ? '12B Advanced' : activeModelName))) : '7B Production'}</span>
+        <span>{activeModelName ? (activeModelName.toLowerCase().includes('7b') ? 'Gen 4 7B' : (activeModelName.toLowerCase().includes('4b') ? '4B Daily' : (activeModelName.toLowerCase().includes('12b') ? '12B Advanced' : activeModelName))) : 'Gen 4 7B'}</span>
         <span class="text-[9px] text-[var(--text-3)]">▾</span>
       </button>
     </div>
@@ -321,7 +371,7 @@
       <button
         type="button"
         onclick={toggleTheme}
-        class="w-7 h-7 flex items-center justify-center rounded-[var(--r)] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-colors cursor-pointer text-xs"
+        class="w-7 h-7 flex items-center justify-center rounded-[var(--r)] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] transition-colors cursor-pointer text-xs"
         title="Toggle light/dark theme"
       >
         {theme === "dark" ? "☼" : "🌙"}
@@ -329,7 +379,7 @@
 
       <button
         onclick={() => (settingsOpen = !settingsOpen)}
-        class="w-7 h-7 flex items-center justify-center rounded-[var(--r)] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-colors cursor-pointer text-xs"
+        class="w-7 h-7 flex items-center justify-center rounded-[var(--r)] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] transition-colors cursor-pointer text-xs"
         aria-label="Preferences"
         title="Preferences (⌘,)"
       >

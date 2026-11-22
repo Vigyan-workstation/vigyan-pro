@@ -241,4 +241,25 @@ textarea {
 .katex {
   font-size: 1.05em !important;
   text-rendering: optimizeLegibility;
+  color: var(--text) !important;
+}
+
+/* ─── Transient Zoom HUD ───────────────────────────── */
+.zoom-hud {
+  position: fixed;
+  top: 48px;
+  right: 24px;
+  z-index: 9999;
+  padding: 6px 14px;
+  border-radius: var(--r);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  font-size: 11px;
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--accent);
+  pointer-events: none;
+  user-select: none;
+  animation: springCardIn 180ms var(--spring-tight) both;
 }

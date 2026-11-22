@@ -86,36 +86,36 @@ Residual Error: \\texttt{${artifact.sympyResidual || "0.000e+00"}} (Analytically
   }
 </script>
 
-<div class="artifact-studio-root h-full w-full flex flex-col bg-[#02050a] text-[#f3f4f6] select-text">
+<div class="artifact-studio-root h-full w-full flex flex-col bg-[var(--bg)] text-[var(--text)] select-text">
 
   <!-- Executive Header Deck -->
-  <div class="artifact-header-deck h-12 flex-shrink-0 flex items-center justify-between px-4 border-b border-white/[0.08] bg-[#040812]/90 backdrop-blur-md select-none">
+  <div class="artifact-header-deck h-12 flex-shrink-0 flex items-center justify-between px-4 border-b border-[var(--line)] bg-[var(--surface)] select-none">
     <!-- Left: Identity & Tabs -->
     <div class="flex items-center gap-3 min-w-0">
       <div class="flex items-center gap-2">
-        <span class="w-2 h-2 rounded-full bg-[#38bdf8] shadow-[0_0_8px_#38bdf8]"></span>
-        <span class="text-xs font-semibold text-white tracking-tight truncate max-w-[180px] sm:max-w-[260px]">
+        <span class="w-2 h-2 rounded-full bg-[var(--accent)]"></span>
+        <span class="text-xs font-semibold text-[var(--text)] tracking-tight truncate max-w-[180px] sm:max-w-[260px]">
           {artifact.title}
         </span>
       </div>
 
       <!-- Canvas Tabs -->
-      <div class="flex items-center bg-white/[0.04] p-0.5 rounded-lg border border-white/[0.08]">
+      <div class="flex items-center bg-[var(--surface-card)] p-0.5 rounded-[var(--r)] border border-[var(--line)]">
         <button
           type="button"
           onclick={() => (artifactStore.activeTab = "derivation")}
-          class="px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer {artifactStore.activeTab === 'derivation'
-            ? 'bg-white/10 text-white shadow-sm'
-            : 'text-[#9ca3af] hover:text-white'}"
+          class="px-2.5 py-1 rounded-[4px] text-[11px] font-mono transition-all cursor-pointer {artifactStore.activeTab === 'derivation'
+            ? 'bg-[var(--surface)] text-[var(--text)] shadow-xs font-semibold'
+            : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
         >
           Derivation
         </button>
         <button
           type="button"
           onclick={() => (artifactStore.activeTab = "overleaf")}
-          class="px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer {artifactStore.activeTab === 'overleaf'
-            ? 'bg-white/10 text-white shadow-sm'
-            : 'text-[#9ca3af] hover:text-white'}"
+          class="px-2.5 py-1 rounded-[4px] text-[11px] font-mono transition-all cursor-pointer {artifactStore.activeTab === 'overleaf'
+            ? 'bg-[var(--surface)] text-[var(--text)] shadow-xs font-semibold'
+            : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
         >
           Overleaf LaTeX
         </button>
@@ -123,9 +123,9 @@ Residual Error: \\texttt{${artifact.sympyResidual || "0.000e+00"}} (Analytically
           <button
             type="button"
             onclick={() => (artifactStore.activeTab = "diff")}
-            class="px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer {artifactStore.activeTab === 'diff'
-              ? 'bg-white/10 text-white shadow-sm'
-              : 'text-[#9ca3af] hover:text-white'}"
+            class="px-2.5 py-1 rounded-[4px] text-[11px] font-mono transition-all cursor-pointer {artifactStore.activeTab === 'diff'
+              ? 'bg-[var(--surface)] text-[var(--text)] shadow-xs font-semibold'
+              : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
           >
             Diff
           </button>
@@ -139,7 +139,7 @@ Residual Error: \\texttt{${artifact.sympyResidual || "0.000e+00"}} (Analytically
       <button
         type="button"
         onclick={exportPdf}
-        class="px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer flex items-center gap-1.5 bg-white/[0.06] hover:bg-white/[0.12] text-white border border-white/10 active:scale-95"
+        class="px-2.5 py-1 rounded-[var(--r)] text-[11px] font-mono transition-all cursor-pointer flex items-center gap-1.5 bg-[var(--surface-card)] hover:bg-[var(--line)] text-[var(--text)] border border-[var(--line)] active:scale-95"
         title="Export publication PDF (Print)"
       >
         <svg class="w-3.5 h-3.5 text-rose-400" viewBox="0 0 20 20" fill="currentColor">
@@ -151,22 +151,22 @@ Residual Error: \\texttt{${artifact.sympyResidual || "0.000e+00"}} (Analytically
       <button
         type="button"
         onclick={copyOverleaf}
-        class="px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer flex items-center gap-1.5 {copied
-          ? 'bg-[#10b981] text-black font-semibold'
-          : 'bg-[#38bdf8]/15 hover:bg-[#38bdf8]/25 text-[#38bdf8] border border-[#38bdf8]/30'}"
+        class="px-2.5 py-1 rounded-[var(--r)] text-[11px] font-mono transition-all cursor-pointer flex items-center gap-1.5 {copied
+          ? 'bg-[var(--ok)] text-white font-semibold'
+          : 'bg-[var(--accent)]/15 hover:bg-[var(--accent)]/25 text-[var(--accent)] border border-[var(--accent)]/30'}"
         title="Copy compilable LaTeX for Overleaf"
       >
         <svg class="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
           <path d="M7 3.5A1.5 1.5 0 018.5 2h3.879a1.5 1.5 0 011.06.44l3.122 3.12a1.5 1.5 0 01.439 1.061V16.5A1.5 1.5 0 0115.5 18h-7A1.5 1.5 0 017 16.5v-13z" />
           <path d="M5 6.5A1.5 1.5 0 016.5 5h.75v1.5H6.5a.5.5 0 00-.5.5v10a.5.5 0 00.5.5h7a.5.5 0 00.5-.5v-.75H16v.75A1.5 1.5 0 0114.5 18h-7A1.5 1.5 0 016 16.5v-10z" />
         </svg>
-        <span>{copied ? "Copied to Clipboard!" : "Copy Overleaf"}</span>
+        <span>{copied ? "Copied!" : "Copy Overleaf"}</span>
       </button>
 
       <button
         type="button"
         onclick={downloadTex}
-        class="w-7 h-7 rounded-lg text-[#9ca3af] hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-all cursor-pointer"
+        class="w-7 h-7 rounded-[var(--r)] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] flex items-center justify-center transition-all cursor-pointer"
         title="Download .tex document"
       >
         <svg class="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
@@ -177,7 +177,7 @@ Residual Error: \\texttt{${artifact.sympyResidual || "0.000e+00"}} (Analytically
       <button
         type="button"
         onclick={onClose}
-        class="w-7 h-7 rounded-lg text-[#9ca3af] hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition-all cursor-pointer"
+        class="w-7 h-7 rounded-[var(--r)] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] flex items-center justify-center transition-all cursor-pointer"
         title="Close Canvas (Esc)"
         aria-label="Close Canvas"
       >
@@ -197,37 +197,37 @@ Residual Error: \\texttt{${artifact.sympyResidual || "0.000e+00"}} (Analytically
         <!-- Publication Header (visible when printing) -->
         <div class="print-header hidden mb-6 pb-4 border-b border-gray-200">
           <div class="text-2xl font-bold text-gray-900">{artifact.title}</div>
-          <div class="text-xs text-gray-500 mt-1 flex items-center justify-between">
+          <div class="text-xs text-gray-500 mt-1 flex items-center justify-between font-mono">
             <span>Vigyan Sovereign Scientific Workstation · Pure CAS Certified</span>
             <span>Residual: {artifact.sympyResidual || "0.000e+00"}</span>
           </div>
         </div>
 
         <!-- Verification Banner -->
-        <div class="screen-only flex items-center justify-between p-3 rounded-xl bg-white/[0.03] border border-white/[0.07] text-xs">
+        <div class="screen-only flex items-center justify-between p-3 rounded-[var(--r)] bg-[var(--surface)] border border-[var(--line)] text-xs font-mono">
           <div class="flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-[#10b981]"></span>
-            <span class="font-medium text-[#10b981]">SymPy CAS Certified</span>
-            <span class="text-[#9ca3af]">· Residual: {artifact.sympyResidual || "0.000e+00"}</span>
+            <span class="w-2 h-2 rounded-full bg-[var(--ok)]"></span>
+            <span class="font-medium text-[var(--ok)]">SymPy CAS Certified</span>
+            <span class="text-[var(--text-3)]">· Residual: {artifact.sympyResidual || "0.000e+00"}</span>
           </div>
-          <span class="font-mono text-[11px] text-[#6b7280]">100% Deterministic</span>
+          <span class="font-mono text-[11px] text-[var(--text-3)]">100% Deterministic</span>
         </div>
 
         <!-- Rendered KaTeX Body -->
-        <div class="prose prose-invert max-w-none text-sm text-[#e2e8f0] font-sans leading-7 printable-body">
+        <div class="prose max-w-none text-sm text-[var(--text)] font-sans leading-7 printable-body">
           {@html renderMath(artifact.content)}
         </div>
       </div>
 
     {:else if artifactStore.activeTab === "overleaf"}
       <!-- Overleaf / LaTeX Editor View -->
-      <div class="max-w-3xl mx-auto space-y-3">
-        <div class="flex items-center justify-between text-xs text-[#9ca3af] px-1">
+      <div class="max-w-3xl mx-auto space-y-3 font-mono">
+        <div class="flex items-center justify-between text-xs text-[var(--text-3)] px-1">
           <span>Compilable Standard LaTeX (Overleaf Ready)</span>
           <span class="font-mono text-[10px]">amsmath · physics · siunitx</span>
         </div>
-        <div class="relative rounded-xl border border-white/10 bg-[#05080e] overflow-hidden">
-          <pre class="p-4 text-xs font-mono text-[#cbd5e1] overflow-x-auto leading-relaxed select-all"><code>{fullLatex}</code></pre>
+        <div class="relative rounded-[var(--r)] border border-[var(--line)] bg-[var(--surface-card)] overflow-hidden">
+          <pre class="p-4 text-xs font-mono text-[var(--text)] overflow-x-auto leading-relaxed select-all"><code>{fullLatex}</code></pre>
         </div>
       </div>
 

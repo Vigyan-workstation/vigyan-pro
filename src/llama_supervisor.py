@@ -29,7 +29,8 @@ _DIRECT_LOOPBACK_OPENER = urllib.request.build_opener(urllib.request.ProxyHandle
 # Whitelist of strictly authorized production models
 ALLOWED_SOVEREIGN_MODELS = {
     "gemma-4-e4b-qat-q4-0.gguf",             # Daily STEM (4B)
-    "vigyan-7b-quad-master-q4_k_m.gguf",     # Production STEM (7B)
+    "vigyan-gen4-7b-q4_k_m.gguf",            # Vigyan Gen 4 7B Production
+    "vigyan-7b-quad-master-q4_k_m.gguf",     # Production STEM (7B legacy)
     "gemma-4-12b-qat-q4-0.gguf"              # Advanced Reasoning (12B)
 }
 

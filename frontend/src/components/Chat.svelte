@@ -334,7 +334,7 @@
   }
 </script>
 
-<div class="flex flex-col h-full bg-[#000000] text-[#f3f4f6] {fontClass[fontSize]} relative">
+<div class="flex flex-col h-full bg-[var(--bg)] text-[var(--text)] {fontClass[fontSize]} relative">
 
   <!-- Centered Message Canvas (768px reading container) -->
   <div
@@ -370,7 +370,7 @@
               <button
                 type="button"
                 onclick={() => send(prompt)}
-                class="w-full text-left px-3.5 py-2 rounded-[var(--r)] bg-white/[0.02] hover:bg-white/[0.06] border border-[var(--line-2)] hover:border-[var(--line)] text-xs font-mono text-[var(--text-2)] hover:text-[var(--text)] transition-all cursor-pointer flex items-center justify-between group"
+                class="w-full text-left px-3.5 py-2 rounded-[var(--r)] bg-[var(--surface)] hover:bg-[var(--surface-card)] border border-[var(--line-2)] hover:border-[var(--line)] text-xs font-mono text-[var(--text-2)] hover:text-[var(--text)] transition-all cursor-pointer flex items-center justify-between group shadow-xs"
               >
                 <span>&gt; {prompt}</span>
                 <span class="text-[10px] text-[var(--accent)] opacity-0 group-hover:opacity-100 transition-opacity">↵</span>
@@ -440,9 +440,9 @@
       {#if installedCount === 0}
         {#if activeDownload && (activeDownload.status === "downloading" || activeDownload.status === "starting" || activeDownload.status === "paused")}
           <!-- In-Dock Download Progress Deck -->
-          <div class="w-full bg-[#080a10] border border-sky-500/30 rounded-2xl p-4 shadow-[0_12px_40px_rgba(0,0,0,0.85)] space-y-2.5">
+          <div class="w-full bg-[var(--surface)] border border-[var(--line)] rounded-[var(--r)] p-4 shadow-md space-y-2.5">
             <div class="flex items-center justify-between text-xs font-mono">
-              <span class="flex items-center gap-2 {activeDownload.status === 'paused' ? 'text-amber-400' : 'text-sky-400'} font-medium truncate max-w-[200px]">
+              <span class="flex items-center gap-2 {activeDownload.status === 'paused' ? 'text-amber-400' : 'text-[var(--accent)]'} font-medium truncate max-w-[200px]">
                 {#if activeDownload.status === 'paused'}
                   <span>⏸ Paused: {activeDownload.name || 'Model'}</span>
                 {:else}
@@ -454,16 +454,16 @@
                 {/if}
               </span>
               <div class="flex items-center gap-2 flex-shrink-0">
-                <span class="text-neutral-300 font-mono text-[11px]">
+                <span class="text-[var(--text-2)] font-mono text-[11px]">
                   {activeDownload.progress_pct.toFixed(1)}% ({activeDownload.status === 'paused' ? '0 MB/s' : `${activeDownload.speed_mbps.toFixed(1)} MB/s`})
                 </span>
                 {#if activeDownload.eta_formatted && activeDownload.status !== 'paused'}
-                  <span class="text-neutral-500 text-[10px] hidden sm:inline">• {activeDownload.eta_formatted}</span>
+                  <span class="text-[var(--text-3)] text-[10px] hidden sm:inline">• {activeDownload.eta_formatted}</span>
                 {/if}
                 {#if onPauseDownload && (activeDownload.status === 'downloading' || activeDownload.status === 'starting')}
                   <button
                     onclick={() => onPauseDownload && onPauseDownload(activeDownload)}
-                    class="px-2 py-0.5 rounded text-[10px] font-mono bg-white/10 hover:bg-white/20 text-neutral-300 hover:text-white cursor-pointer ml-1"
+                    class="px-2 py-0.5 rounded text-[10px] font-mono bg-[var(--surface-card)] hover:bg-[var(--line)] text-[var(--text-2)] hover:text-[var(--text)] cursor-pointer ml-1"
                     title="Pause download"
                   >
                     ⏸ Pause
@@ -471,7 +471,7 @@
                 {:else if onResumeDownload && activeDownload.status === 'paused'}
                   <button
                     onclick={() => onResumeDownload && onResumeDownload(activeDownload)}
-                    class="px-2 py-0.5 rounded text-[10px] font-mono bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 cursor-pointer ml-1"
+                    class="px-2 py-0.5 rounded text-[10px] font-mono bg-[var(--accent)]/15 hover:bg-[var(--accent)]/25 text-[var(--accent)] border border-[var(--accent)]/30 cursor-pointer ml-1"
                     title="Resume download"
                   >
                     ▶ Resume
@@ -488,16 +488,16 @@
                 {/if}
               </div>
             </div>
-            <div class="w-full h-1.5 bg-neutral-900 rounded-full overflow-hidden border border-white/5">
+            <div class="w-full h-1.5 bg-[var(--line-2)] rounded-full overflow-hidden border border-[var(--line-2)]">
               <div
-                class="h-full {activeDownload.status === 'paused' ? 'bg-amber-500' : 'bg-gradient-to-r from-sky-500 to-emerald-400'} transition-all duration-300"
+                class="h-full {activeDownload.status === 'paused' ? 'bg-amber-500' : 'bg-[var(--accent)]'} transition-all duration-300"
                 style="width: {Math.max(2, Math.min(100, activeDownload.progress_pct))}%;"
               ></div>
             </div>
-            <div class="flex items-center justify-between text-[11px] text-neutral-500 font-sans">
+            <div class="flex items-center justify-between text-[11px] text-[var(--text-3)] font-mono">
               <span>Hugging Face: Experimentlab • Automatically unlocks when ready</span>
               {#if onOpenModels}
-                <button onclick={onOpenModels} class="text-sky-400 hover:underline cursor-pointer text-[10px] font-mono">
+                <button onclick={onOpenModels} class="text-[var(--accent)] hover:underline cursor-pointer text-[10px] font-mono">
                   View in Manager ›
                 </button>
               {/if}
@@ -505,24 +505,24 @@
           </div>
         {:else}
           <!-- In-Dock Actionable Locked Bar -->
-          <div class="w-full bg-[#080a10] border border-white/10 rounded-2xl px-5 py-3.5 shadow-[0_12px_40px_rgba(0,0,0,0.85)] flex items-center justify-between gap-4">
+          <div class="w-full bg-[var(--surface)] border border-[var(--line)] rounded-[var(--r)] px-5 py-3.5 shadow-md flex items-center justify-between gap-4">
             <div class="flex items-center gap-2.5 min-w-0">
               <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse flex-shrink-0"></span>
-              <span class="text-xs text-neutral-300 font-sans truncate">
+              <span class="text-xs text-[var(--text-2)] font-mono truncate">
                 No engine installed yet. Download Flagship model to begin offline computing.
               </span>
             </div>
             <div class="flex items-center gap-2 flex-shrink-0">
               <button
                 onclick={onStartDownload}
-                class="px-4 py-1.5 rounded-lg text-xs font-mono font-medium bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all cursor-pointer flex items-center gap-1.5"
+                class="px-4 py-1.5 rounded-[var(--r)] text-xs font-mono font-medium bg-[var(--accent)] hover:opacity-90 text-white shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
               >
                 <span>Download Flagship (2.5 GB)</span>
               </button>
               {#if onOpenModels}
                 <button
                   onclick={onOpenModels}
-                  class="px-2.5 py-1.5 rounded-lg text-xs font-mono text-neutral-400 hover:text-white hover:bg-white/5 transition-all cursor-pointer"
+                  class="px-2.5 py-1.5 rounded-[var(--r)] text-xs font-mono text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] transition-all cursor-pointer"
                 >
                   Browse all
                 </button>
@@ -533,26 +533,26 @@
       {:else}
         <!-- Compact Floating Progress Pill above Input if downloading in background -->
         {#if activeDownload && (activeDownload.status === "downloading" || activeDownload.status === "starting" || activeDownload.status === "paused")}
-          <div class="w-full mb-2 bg-[#090b12]/90 backdrop-blur-md border border-sky-500/25 rounded-xl px-3.5 py-2 flex items-center justify-between gap-3 text-xs font-mono shadow-lg">
+          <div class="w-full mb-2 bg-[var(--surface)]/90 backdrop-blur-md border border-[var(--line)] rounded-[var(--r)] px-3.5 py-2 flex items-center justify-between gap-3 text-xs font-mono shadow-md">
             <div class="flex items-center gap-2 min-w-0">
-              <span class="w-2 h-2 rounded-full {activeDownload.status === 'paused' ? 'bg-amber-400' : 'bg-sky-400 animate-pulse'} flex-shrink-0"></span>
-              <span class="text-white truncate text-[11px]">
+              <span class="w-2 h-2 rounded-full {activeDownload.status === 'paused' ? 'bg-amber-400' : 'bg-[var(--accent)] animate-pulse'} flex-shrink-0"></span>
+              <span class="text-[var(--text)] truncate text-[11px]">
                 {activeDownload.status === 'paused' ? 'Paused' : 'Downloading'} {activeDownload.name || 'Model'}
               </span>
             </div>
             <div class="flex items-center gap-2 flex-shrink-0">
-              <span class="text-sky-400 text-[11px] font-semibold">
+              <span class="text-[var(--accent)] text-[11px] font-semibold">
                 {activeDownload.progress_pct.toFixed(0)}%
               </span>
               {#if activeDownload.eta_formatted && activeDownload.status !== 'paused'}
-                <span class="text-neutral-500 text-[10px] hidden sm:inline">{activeDownload.eta_formatted}</span>
+                <span class="text-[var(--text-3)] text-[10px] hidden sm:inline">{activeDownload.eta_formatted}</span>
               {/if}
               {#if onPauseDownload && (activeDownload.status === 'downloading' || activeDownload.status === 'starting')}
-                <button onclick={() => onPauseDownload && onPauseDownload(activeDownload)} class="px-1.5 py-0.5 rounded text-[10px] bg-white/10 hover:bg-white/20 text-neutral-300 cursor-pointer">
+                <button onclick={() => onPauseDownload && onPauseDownload(activeDownload)} class="px-1.5 py-0.5 rounded text-[10px] bg-[var(--surface-card)] hover:bg-[var(--line)] text-[var(--text-2)] cursor-pointer">
                   ⏸
                 </button>
               {:else if onResumeDownload && activeDownload.status === 'paused'}
-                <button onclick={() => onResumeDownload && onResumeDownload(activeDownload)} class="px-1.5 py-0.5 rounded text-[10px] bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 cursor-pointer">
+                <button onclick={() => onResumeDownload && onResumeDownload(activeDownload)} class="px-1.5 py-0.5 rounded text-[10px] bg-[var(--accent)]/15 hover:bg-[var(--accent)]/25 text-[var(--accent)] cursor-pointer">
                   ▶
                 </button>
               {/if}
@@ -569,7 +569,7 @@
           <div class="w-full flex justify-center mb-2">
             <button
               onclick={() => { userScrolledUp = false; scrollToBottom(true); }}
-              class="px-3.5 py-1.5 rounded-full bg-white text-black text-xs font-mono font-medium shadow-2xl flex items-center gap-1.5 hover:bg-neutral-200 transition-all cursor-pointer animate-bounce z-30"
+              class="px-3.5 py-1.5 rounded-full bg-[var(--text)] text-[var(--bg)] text-xs font-mono font-medium shadow-2xl flex items-center gap-1.5 hover:opacity-90 transition-all cursor-pointer animate-bounce z-30"
               title="Jump to latest generation"
             >
               <span>↓ Live output streaming • Jump to bottom</span>

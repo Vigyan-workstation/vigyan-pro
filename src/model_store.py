@@ -46,17 +46,17 @@ SOVEREIGN_PRODUCTION_MODELS = [
     },
     {
         "id": "vigyan-7b",
-        "name": "Vigyan-7B Quad-Master",
+        "name": "Vigyan Gen 4 7B Production",
         "tag": "vigyan:7b",
-        "short_label": "7B Production",
-        "filename": "vigyan-7b-quad-master-q4_k_m.gguf",
-        "dest_filename": "vigyan-7b-quad-master-q4_k_m.gguf",
+        "short_label": "Gen 4 7B",
+        "filename": "vigyan-gen4-7b-q4_k_m.gguf",
+        "dest_filename": "vigyan-gen4-7b-q4_k_m.gguf",
         "size_bytes": 4472019520,
         "size_formatted": "4.47 GB",
         "ram_required_gb": 8.0,
         "ctx_size": 4096,
-        "domain": "Doctoral Proofs, Complex Engineering & Physical Science",
-        "hf_url": "https://huggingface.co/Experimentlab/Vigyan-Models-GGUF/resolve/main/vigyan-7b-stem-q4_k_m.gguf?download=true",
+        "domain": "Doctoral Proofs, Complex Engineering & Physical Science (Gen 4)",
+        "hf_url": "https://huggingface.co/Experimentlab/Vigyan-Models-GGUF/resolve/main/vigyan-gen4-7b-q4_k_m.gguf?download=true",
         "hf_repo": "Experimentlab/Vigyan-Models-GGUF",
         "template": "olmo2",
         "stop": ["<|im_end|>"]
@@ -154,7 +154,8 @@ def _build_model_candidates(filename: str) -> List[str]:
     return cands
 ALLOWED_SOVEREIGN_MODELS = {
     "gemma-4-e4b-qat-q4-0.gguf",             # 4B Daily (Gemma 4 E4B)
-    "vigyan-7b-quad-master-q4_k_m.gguf",     # 7B Production
+    "vigyan-gen4-7b-q4_k_m.gguf",            # Vigyan Gen 4 7B Production
+    "vigyan-7b-quad-master-q4_k_m.gguf",     # Legacy 7B fallback
     "gemma-4-12b-qat-q4-0.gguf"              # 12B Advanced
 }
 MODELS_CATALOG = {
@@ -166,6 +167,8 @@ MODELS_CATALOG = {
     "vigyan:7b": SOVEREIGN_PRODUCTION_MODELS[1],
     "7b": SOVEREIGN_PRODUCTION_MODELS[1],
     "vigyan-7b": SOVEREIGN_PRODUCTION_MODELS[1],
+    "vigyan-gen4-7b": SOVEREIGN_PRODUCTION_MODELS[1],
+    "vigyan-gen4-7b-q4_k_m.gguf": SOVEREIGN_PRODUCTION_MODELS[1],
     "vigyan-7b-quad-master-q4_k_m.gguf": SOVEREIGN_PRODUCTION_MODELS[1],
     "gemma:12b": SOVEREIGN_PRODUCTION_MODELS[2],
     "gemma4:12b": SOVEREIGN_PRODUCTION_MODELS[2],
@@ -644,7 +647,7 @@ def _scan_and_cache_hf_repos(cache_file: str) -> List[Dict[str, Any]]:
     if discovered:
         discovered.sort(key=lambda m: (
             0 if "gemma-4-e4b" in m["filename"] else
-            1 if "vigyan-7b" in m["filename"] else
+            1 if ("vigyan-7b" in m["filename"] or "vigyan-gen4-7b" in m["filename"]) else
             2 if "gemma-4-12b" in m["filename"] else 3,
             m["size_bytes"]
         ))

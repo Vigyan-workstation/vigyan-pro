@@ -205,6 +205,24 @@ class TestHybridComputeAndNeuroSymbolicStudio(unittest.TestCase):
         self.assertNotIn("vigyan:7b-quad-master", app_svelte)
         self.assertNotIn("vigyan:7b-quad-master", settings_svelte)
 
+    def test_zoom_engine_and_light_mode_tokens(self):
+        frontend_dir = ROOT / "frontend" / "src"
+        app_svelte = (frontend_dir / "App.svelte").read_text(encoding="utf-8")
+        app_css = (frontend_dir / "app.css").read_text(encoding="utf-8")
+        chat_svelte = (frontend_dir / "components" / "Chat.svelte").read_text(encoding="utf-8")
+
+        # Verify proportional zoom engine in App.svelte
+        self.assertIn("zoomLevel", app_svelte)
+        self.assertIn("showZoomHud", app_svelte)
+        self.assertIn("changeZoom", app_svelte)
+        self.assertIn("resetZoom", app_svelte)
+        self.assertIn("zoom-hud", app_css)
+
+        # Verify Light Mode tokens and elimination of hardcoded black
+        self.assertIn('[data-theme="light"]', app_css)
+        self.assertIn("bg-[var(--bg)]", chat_svelte)
+        self.assertNotIn('bg-[#000000]', chat_svelte)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -35,6 +35,7 @@ def test_cli_authorized_models_count_and_integrity():
     """Verify strictly the 3 approved models in ALLOWED_SOVEREIGN_MODELS."""
     expected = {
         "gemma-4-e4b-qat-q4-0.gguf",
+        "vigyan-gen4-7b-q4_k_m.gguf",
         "vigyan-7b-quad-master-q4_k_m.gguf",
         "gemma-4-12b-qat-q4-0.gguf",
     }
@@ -43,7 +44,7 @@ def test_cli_authorized_models_count_and_integrity():
 
     # Check aliases
     assert MODEL_ALIASES["4b"] == "gemma-4-e4b-qat-q4-0.gguf"
-    assert MODEL_ALIASES["7b"] == "vigyan-7b-quad-master-q4_k_m.gguf"
+    assert MODEL_ALIASES["7b"] == "vigyan-gen4-7b-q4_k_m.gguf"
     assert MODEL_ALIASES["12b"] == "gemma-4-12b-qat-q4-0.gguf"
     assert MODEL_ALIASES["12b"] == "gemma-4-12b-qat-q4-0.gguf"
 
