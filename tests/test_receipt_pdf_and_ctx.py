@@ -112,6 +112,25 @@ class TestReceiptPdf(unittest.TestCase):
         self.assertNotIn("licence_accepted", DEFAULT_CONFIG)
         self.assertNotIn("accepted_at", DEFAULT_CONFIG)
 
+    def test_receipt_meta_client_format_pdf_synthesis(self):
+        meta = {
+            "hash": "sha256:abcdef0123456789",
+            "exactAnalytical": "3*x**2",
+            "expression": "diff(x**3, x)",
+            "sympyVersion": "SymPy 1.14 AST",
+            "modelName": "Vigyan Gen 4 7B",
+            "status": "verified",
+            "residual": "0.000e+00",
+        }
+        lines = receipt_lines(meta)
+        full_text = "\n".join(lines)
+        self.assertIn("Step 0: diff(x**3, x)", full_text)
+        self.assertIn("= 3*x**2", full_text)
+        self.assertIn("Receipt ID            sha256:abcdef0123456789", full_text)
+        self.assertIn("Model                 Vigyan Gen 4 7B", full_text)
+        self.assertIn("SymPy CAS             SymPy 1.14 AST", full_text)
+        self.assertEqual(pdf_suggested_filename(meta), "receipt-abcdef012345.pdf")
+
 
 class TestSwapContextGovernance(unittest.TestCase):
     def _make_sup(self):

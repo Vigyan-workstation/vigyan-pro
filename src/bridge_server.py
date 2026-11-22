@@ -76,10 +76,22 @@ def _find_receipt_file(file_path: str = "", receipt_id: str = "") -> Optional[st
         clean_id = receipt_id.replace("sha256:", "").strip()
         if os.path.isdir(receipts_root):
             for fname in os.listdir(receipts_root):
-                if clean_id and (clean_id in fname or fname.startswith(clean_id[:12])):
+                if clean_id and (clean_id in fname or (len(clean_id) >= 8 and fname.startswith(clean_id[:12]))):
                     full = os.path.realpath(os.path.join(receipts_root, fname))
                     if os.path.isfile(full) and (full == receipts_root or full.startswith(receipts_root + os.sep)):
                         return full
+            for fname in os.listdir(receipts_root):
+                if fname.endswith(".rcpt.json") or fname.endswith(".receipt.json") or fname.endswith(".json"):
+                    full = os.path.realpath(os.path.join(receipts_root, fname))
+                    if os.path.isfile(full) and (full == receipts_root or full.startswith(receipts_root + os.sep)):
+                        try:
+                            with open(full, "r", encoding="utf-8") as rf:
+                                r_data = json.load(rf)
+                            rid = str(r_data.get("id", "")).replace("sha256:", "").strip()
+                            if rid and (rid == clean_id or rid.startswith(clean_id) or clean_id.startswith(rid)):
+                                return full
+                        except Exception:
+                            continue
     return None
 
 
@@ -203,7 +215,14 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
                             r_residual = verif.get("residual_error") or data.get("residual", "0.000e+00")
                             r_timestamp = data.get("created_at") or data.get("timestamp") or time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(fpath)))
                             r_engine = f"SymPy {toolchain.get('sympy', '1.14')} AST" if toolchain else data.get("cas_engine", "SymPy 1.14 AST")
-                            r_status = data.get("status") or ("verified" if verif.get("status") == "PASSED" else "unverified")
+                            
+                            raw_status = str(data.get("status") or ("verified" if verif.get("status") == "PASSED" else ("unable_to_check" if verif.get("status") in ("UNABLE_TO_CHECK", "unable_to_check") else "unverified"))).lower()
+                            if raw_status in ("verified", "passed"):
+                                r_status = "verified"
+                            elif raw_status in ("unable_to_check", "unable-to-check"):
+                                r_status = "unable_to_check"
+                            else:
+                                r_status = "unverified"
 
                             receipt_items.append({
                                 "id": data.get("id", ""),
@@ -389,12 +408,8 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
             file_path = (body.get("file_path") or "").strip()
             receipt_id = (body.get("id") or body.get("receipt_id") or "").strip()
             real = _find_receipt_file(file_path, receipt_id) if (file_path or receipt_id) else None
-            receipt = body.get("receipt")
-            if not receipt:
-                if not real or not os.path.isfile(real):
-                    self._send_cors(404)
-                    self.wfile.write(json.dumps({"valid": False, "reason": "receipt not found"}).encode("utf-8"))
-                    return
+            receipt = None
+            if real and os.path.isfile(real):
                 try:
                     with open(real, "r", encoding="utf-8") as rf:
                         receipt = json.load(rf)
@@ -402,6 +417,12 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                     self._send_cors(400)
                     self.wfile.write(json.dumps({"valid": False, "reason": str(v_err)}).encode("utf-8"))
                     return
+            if not receipt:
+                receipt = body.get("receipt")
+            if not receipt:
+                self._send_cors(404)
+                self.wfile.write(json.dumps({"valid": False, "reason": "receipt not found"}).encode("utf-8"))
+                return
             try:
                 import derivation_receipt as _dr
                 valid, reason, details = _dr.verify_derivation_receipt(receipt)
@@ -414,16 +435,11 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
             return
 
         if self.path == "/api/receipt/export-pdf":
-            receipt = body.get("receipt")
-            real = ""
-            if not receipt:
-                file_path = (body.get("file_path") or "").strip()
-                receipt_id = (body.get("id") or body.get("receipt_id") or "").strip()
-                real = _find_receipt_file(file_path, receipt_id) or ""
-                if not real or not os.path.isfile(real):
-                    self._send_cors(404)
-                    self.wfile.write(json.dumps({"error": "Receipt file not found"}).encode("utf-8"))
-                    return
+            file_path = (body.get("file_path") or "").strip()
+            receipt_id = (body.get("id") or body.get("receipt_id") or "").strip()
+            real = _find_receipt_file(file_path, receipt_id) if (file_path or receipt_id) else None
+            receipt = None
+            if real and os.path.isfile(real):
                 try:
                     with open(real, "r", encoding="utf-8") as rf:
                         receipt = json.load(rf)
@@ -431,10 +447,16 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                     self._send_cors(400)
                     self.wfile.write(json.dumps({"error": f"Invalid JSON: {err}"}).encode("utf-8"))
                     return
+            if not receipt:
+                receipt = body.get("receipt")
+            if not receipt:
+                self._send_cors(404)
+                self.wfile.write(json.dumps({"error": "Receipt file not found"}).encode("utf-8"))
+                return
 
             from receipt_pdf import receipt_to_pdf, pdf_suggested_filename
             try:
-                pdf_bytes = receipt_to_pdf(receipt, source_path=real)
+                pdf_bytes = receipt_to_pdf(receipt, source_path=real or "")
             except Exception as pdf_err:
                 self._send_cors(500)
                 self.wfile.write(json.dumps({"error": f"PDF generation failed: {pdf_err}"}).encode("utf-8"))
@@ -454,22 +476,21 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
             return
 
         if self.path == "/api/receipt/download":
-            receipt = body.get("receipt")
-            real = ""
-            if receipt:
-                content = json.dumps(receipt, indent=2).encode("utf-8")
-                filename = "vigyan-receipt.rcpt.json"
-            else:
-                file_path = (body.get("file_path") or "").strip()
-                receipt_id = (body.get("id") or body.get("receipt_id") or "").strip()
-                real = _find_receipt_file(file_path, receipt_id) or ""
-                if not real or not os.path.isfile(real):
-                    self._send_cors(404)
-                    self.wfile.write(json.dumps({"error": "Receipt file not found"}).encode("utf-8"))
-                    return
+            file_path = (body.get("file_path") or "").strip()
+            receipt_id = (body.get("id") or body.get("receipt_id") or "").strip()
+            real = _find_receipt_file(file_path, receipt_id) if (file_path or receipt_id) else None
+            if real and os.path.isfile(real):
                 with open(real, "rb") as rf:
                     content = rf.read()
                 filename = os.path.basename(real) or "vigyan-receipt.rcpt.json"
+            else:
+                receipt = body.get("receipt")
+                if not receipt:
+                    self._send_cors(404)
+                    self.wfile.write(json.dumps({"error": "Receipt file not found"}).encode("utf-8"))
+                    return
+                content = json.dumps(receipt, indent=2).encode("utf-8")
+                filename = "vigyan-receipt.rcpt.json"
 
             self.send_response(200)
             self.send_header("Content-Type", "application/json")

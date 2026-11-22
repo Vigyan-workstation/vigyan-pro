@@ -193,7 +193,7 @@
                   {item.hash}…
                 </td>
                 <td class="py-2.5 px-3.5 whitespace-nowrap text-center">
-                  {#if item.status === 'verified'}
+                  {#if item.status === 'verified' || item.status === 'passed'}
                     <span class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-[var(--ok)]/10 text-[var(--ok)] border border-[var(--ok)]/20">
                       <span>✓</span> Verified
                     </span>
@@ -215,10 +215,11 @@
                         filePath: item.filePath,
                         exactAnalytical: item.result,
                         expression: item.expression,
+                        question: item.expression,
                         residual: String(item.residual),
                         sympyVersion: item.engine,
                         timestamp: item.timestamp,
-                        status: (item.status as ReceiptStatus) || "verified"
+                        status: (item.status === 'verified' || item.status === 'passed' ? 'verified' : (item.status === 'unable_to_check' ? 'unable_to_check' : 'unverified'))
                       })}
                       class="px-2 py-0.5 rounded bg-white/[0.05] hover:bg-white/[0.1] hover:text-[var(--text)] border border-[var(--line)] transition-colors cursor-pointer"
                       title="Open in Inspector Drawer"

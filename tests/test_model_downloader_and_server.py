@@ -322,5 +322,63 @@ def test_receipts_list_canonical_field_extraction():
             os.unlink(flat_path)
 
 
+def test_receipt_verify_prefers_real_disk_file_and_fallback_search():
+    """Verify that POST /api/receipt/verify loads real disk receipts even if client passes ReceiptMeta."""
+    from bridge_server import start_neuro_symbolic_bridge_server, _SESSION_TOKEN, _find_receipt_file
+    import derivation_receipt
+    port = start_neuro_symbolic_bridge_server(port=9187)
+    assert port is not None
+
+    receipts_dir = os.path.expanduser("~/.vigyan/receipts")
+    os.makedirs(receipts_dir, exist_ok=True)
+
+    # Valid mathematical derivation receipt
+    full = derivation_receipt.generate_derivation_receipt(
+        question="integrate(x, x)",
+        expression="integrate(x, x)",
+        exact_result="x**2/2",
+        latex_result="\\frac{x^2}{2}",
+        status="verified",
+    )
+    # Give it an arbitrary custom filename to test fallback ID lookup as well
+    custom_path = os.path.join(receipts_dir, "custom_named_receipt.rcpt.json")
+    with open(custom_path, "w", encoding="utf-8") as f:
+        json.dump(full, f)
+
+    try:
+        # 1. Verify _find_receipt_file finds it by ID even with non-prefix filename
+        found = _find_receipt_file(receipt_id=full["id"])
+        assert found == custom_path
+
+        # 2. Verify POST /api/receipt/verify succeeds when client sends {id, file_path, receipt}
+        body = {
+            "id": full["id"],
+            "file_path": custom_path,
+            "receipt": {
+                "hash": full["id"],
+                "filePath": custom_path,
+                "exactAnalytical": "x**2/2",
+                "expression": "integrate(x, x)",
+                "residual": "0.000e+00",
+                "status": "verified",
+            }
+        }
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/receipt/verify",
+            data=json.dumps(body).encode("utf-8"),
+            headers={"X-Vigyan-Token": _SESSION_TOKEN, "Content-Type": "application/json"}
+        )
+        with urllib.request.urlopen(req) as resp:
+            assert resp.status == 200
+            res = json.loads(resp.read().decode("utf-8"))
+            assert res.get("valid") is True
+            assert "verified" in res.get("reason", "")
+            assert len(res.get("details", {}).get("audit_steps", [])) > 0
+    finally:
+        if os.path.isfile(custom_path):
+            os.unlink(custom_path)
+
+
+
 
 

@@ -72,7 +72,7 @@ def receipt_lines(receipt: Dict[str, Any], source_path: str = "") -> List[str]:
     hw_lines.append("=" * 68)
     hw_lines.append("")
 
-    rid = str(receipt.get("id", ""))
+    rid = str(receipt.get("id") or receipt.get("hash") or "")
     hw_lines.append(_kv("Receipt ID", rid))
     hw_lines.append(_kv("Created", str(receipt.get("created_at") or receipt.get("timestamp") or "")))
     if source_path:
@@ -87,14 +87,14 @@ def receipt_lines(receipt: Dict[str, Any], source_path: str = "") -> List[str]:
 
     planner = receipt.get("planner", {}) or {}
     toolchain = receipt.get("toolchain", {}) or {}
-    hw_lines.append(_kv("Model", str(planner.get("model") or receipt.get("model") or receipt.get("planner_model") or "")))
+    hw_lines.append(_kv("Model", str(planner.get("model") or receipt.get("model") or receipt.get("modelName") or receipt.get("model_name") or receipt.get("planner_model") or "")))
     hw_lines.append(_kv("Quant", str(planner.get("quant") or receipt.get("quant") or "")))
-    hw_lines.append(_kv("SymPy CAS", str(toolchain.get("sympy") or receipt.get("cas_engine") or receipt.get("engine") or "1.14.0")))
+    hw_lines.append(_kv("SymPy CAS", str(toolchain.get("sympy") or receipt.get("sympyVersion") or receipt.get("sympy_version") or receipt.get("cas_engine") or receipt.get("engine") or "1.14.0")))
 
     derivation = receipt.get("derivation", []) or []
     if not derivation:
         expr = str(receipt.get("expression") or receipt.get("question") or "")
-        exact = str(receipt.get("exact_analytical") or receipt.get("exact_result") or receipt.get("result") or "")
+        exact = str(receipt.get("exact_analytical") or receipt.get("exactAnalytical") or receipt.get("exact_result") or receipt.get("result") or "")
         if expr or exact:
             derivation = [{
                 "step": 0,
@@ -228,7 +228,7 @@ def receipt_to_pdf(receipt: Dict[str, Any], source_path: str = "") -> bytes:
 
 
 def pdf_suggested_filename(receipt: Dict[str, Any]) -> str:
-    rid = str(receipt.get("id", ""))
+    rid = str(receipt.get("id") or receipt.get("hash") or "")
     raw = rid.replace("sha256:", "")[:12]
     if not raw:
         raw = hashlib.sha256(repr(receipt)[:1024].encode("utf-8", "replace")).hexdigest()[:12]

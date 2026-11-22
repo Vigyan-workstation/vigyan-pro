@@ -264,14 +264,16 @@
           chatStore.messages[idx].receiptStatus = status;
           chatStore.messages[idx].receiptMeta = {
             hash: pendingReceipt?.id,
-            sympyVersion: pendingReceipt?.toolchain?.sympy,
-            filePath: pendingReceipt?.file,
-            modelName: pendingReceipt?.planner?.model,
-            timestamp: pendingReceipt?.created_at,
-            exactAnalytical: pendingReceipt?.derivation?.[0]?.exact_analytical,
+            sympyVersion: pendingReceipt?.toolchain?.sympy || pendingReceipt?.sympy_version || pendingReceipt?.engine || pendingReceipt?.cas_engine,
+            filePath: pendingReceipt?.file || pendingReceipt?.file_path || pendingReceipt?.filePath,
+            modelName: pendingReceipt?.planner?.model || pendingReceipt?.model_name || pendingReceipt?.model,
+            timestamp: pendingReceipt?.created_at || pendingReceipt?.timestamp,
+            expression: pendingReceipt?.derivation?.[0]?.expression || pendingReceipt?.expression || pendingReceipt?.question,
+            question: pendingReceipt?.question || pendingReceipt?.expression,
+            exactAnalytical: pendingReceipt?.derivation?.[0]?.exact_analytical || pendingReceipt?.exact_analytical || pendingReceipt?.exact_result,
             status: status,
-            casReason: pendingReceipt?.cas_reason,
-            residual: pendingReceipt?.residual,
+            casReason: pendingReceipt?.cas_reason || pendingReceipt?.verification?.symbolic,
+            residual: pendingReceipt?.residual || pendingReceipt?.verification?.residual_error,
           };
           onReceiptReady?.(chatStore.messages[idx].receiptMeta!);
           scrollToBottom();
@@ -382,9 +384,7 @@
               role="user"
               content={msg.content}
               attachment={msg.attachment}
-              canTrimPrior={i > 0}
               onDelete={(id) => chatStore.deleteMessage(id)}
-              onTrimPrior={(id) => chatStore.trimHistoryBefore(id)}
             />
           {:else}
             <div class="flex flex-col gap-2">
@@ -393,7 +393,6 @@
                   text={msg.thinking}
                   streaming={msg.streaming && !msg.thinkingDone}
                   done={msg.thinkingDone}
-                  sympyGrounding={msg.sympyGrounding}
                 />
               {/if}
               {#if msg.content || (msg.toolResults && msg.toolResults.length > 0) || (msg.thinkingDone && msg.streaming) || msg.digest}
@@ -403,15 +402,12 @@
                   content={msg.content}
                   streaming={msg.streaming}
                   toolResults={msg.toolResults}
-                  sympyGrounding={msg.sympyGrounding}
                   digest={msg.digest}
                   artifact={msg.artifact}
                   receiptStatus={msg.receiptStatus}
                   receiptMeta={msg.receiptMeta}
                   onReceiptClick={(meta) => onReceiptReady?.(meta)}
-                  canTrimPrior={i > 0}
                   onDelete={(id) => chatStore.deleteMessage(id)}
-                  onTrimPrior={(id) => chatStore.trimHistoryBefore(id)}
                 />
               {/if}
             </div>

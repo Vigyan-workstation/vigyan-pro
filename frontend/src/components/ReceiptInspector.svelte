@@ -31,6 +31,15 @@
       });
       const data = await res.json();
       verifyResult = { valid: !!data.valid, reason: data.reason || (data.valid ? "verified" : "unverifiable") };
+      if (receipt) {
+        if (data.valid) {
+          receipt.status = "verified";
+        } else if (data.reason?.toLowerCase().includes("unable_to_check")) {
+          receipt.status = "unable_to_check";
+        } else {
+          receipt.status = "unverified";
+        }
+      }
     } catch (e: any) {
       const timedOut = e?.name === "TimeoutError" || e?.name === "AbortError";
       verifyResult = { valid: false, reason: timedOut ? "Verification timed out" : String(e?.message || e) };
@@ -171,14 +180,24 @@
 
         <dt class="text-[var(--text-3)] font-mono pt-0.5">Exact Result</dt>
         <dd class="text-[var(--text)] font-mono bg-white/[0.04] border border-white/[0.06] rounded-[var(--r)] px-2 py-1.5 break-all select-text">
-          {receipt.exactAnalytical || "—"}
+          {receipt.exactAnalytical || (receipt as any).result || "—"}
         </dd>
 
         <dt class="text-[var(--text-3)] font-mono pt-0.5">Status</dt>
         <dd class="text-[10px] font-mono py-0.5">
-          <span class="px-1.5 py-0.5 rounded {receipt.status === 'unable_to_check' ? 'bg-white/10 text-neutral-300 border border-white/20' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'}">
-            {receipt.status === 'unable_to_check' ? 'Unable to Check' : 'CAS Verified'}
-          </span>
+          {#if receipt.status === 'verified'}
+            <span class="px-1.5 py-0.5 rounded bg-[var(--ok)]/15 text-[var(--ok)] border border-[var(--ok)]/30 font-semibold">
+              ✓ CAS Verified
+            </span>
+          {:else if receipt.status === 'unable_to_check'}
+            <span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 font-semibold">
+              ⚠ Unable to Check
+            </span>
+          {:else}
+            <span class="px-1.5 py-0.5 rounded bg-zinc-500/15 text-zinc-400 border border-zinc-500/30 font-semibold">
+              ? Unverified
+            </span>
+          {/if}
         </dd>
 
         {#if receipt.casReason}
@@ -197,7 +216,7 @@
 
         <dt class="text-[var(--text-3)] font-mono pt-0.5">Signed</dt>
         <dd class="text-[var(--text)] font-mono py-0.5 select-text">
-          {receipt.timestamp ? new Date(receipt.timestamp).toLocaleString() : "—"}
+          {receipt.timestamp ? (isNaN(new Date(receipt.timestamp).getTime()) ? receipt.timestamp : new Date(receipt.timestamp).toLocaleString()) : "—"}
         </dd>
 
         <dt class="text-[var(--text-3)] font-mono pt-0.5">Hash</dt>
