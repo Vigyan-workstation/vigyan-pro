@@ -48,6 +48,7 @@
 
   let copied = $state(false);
   let copiedLatex = $state(false);
+  let showMenu = $state(false);
 
   const isUser = $derived(role === "user");
 
@@ -197,26 +198,91 @@
 {:else}
   <!-- Linear-Style Scientific Execution Card -->
   <div class="execution-card my-2.5 p-4 rounded-[var(--r)] bg-[var(--surface)] border border-[var(--line)] shadow-xs transition-all hover:border-white/15 spring-card-in group">
-    <!-- Meta Bar with CAS Status -->
-    <div class="flex items-center justify-between pb-2 mb-3 border-b border-[var(--line-2)] text-[11px] font-mono select-none">
+    <!-- Meta Bar with CAS Status & Stealth Micro-Actions -->
+    <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-[var(--line-2)] text-[11px] font-mono select-none">
       <div class="flex items-center gap-2">
-        <span class="w-2 h-2 rounded-full {receiptStatus === 'verified' ? 'bg-[#3FB950] cas-seal-pulse' : (receiptStatus === 'unverified' ? 'bg-amber-400' : 'bg-emerald-400')}"></span>
+        <span class="w-2 h-2 rounded-full {receiptStatus === 'verified' ? 'bg-[var(--accent)] cas-seal-pulse' : (receiptStatus === 'unverified' ? 'bg-amber-400' : 'bg-[var(--accent)]')}"></span>
         <span class="font-medium text-[var(--text-2)]">
           {receiptStatus === 'verified' ? 'CAS Verified · Residual 0' : (receiptStatus === 'unverified' ? 'Unverified Computation' : 'Deterministic CAS AST')}
         </span>
       </div>
-      <div class="flex items-center gap-2">
+
+      <!-- Stealth Micro-Actions on Card Hover -->
+      <div class="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
         {#if receiptMeta}
           <button
             type="button"
             onclick={() => onReceiptClick?.(receiptMeta)}
-            class="text-[10.5px] font-mono text-[var(--accent)] hover:underline cursor-pointer flex items-center gap-1"
+            class="text-[10px] font-mono text-[var(--accent)] hover:underline cursor-pointer px-1 py-0.5"
             title="Inspect derivation receipt details"
           >
-            <span>Receipt #{receiptMeta.receiptId || receiptMeta.hash?.slice(7, 15) || 'CAS'}</span>
-            <span>→</span>
+            #{receiptMeta.receiptId || receiptMeta.hash?.slice(7, 13) || 'CAS'}
           </button>
         {/if}
+
+        <button
+          type="button"
+          onclick={handleCopy}
+          class="px-1.5 py-0.5 rounded text-[10px] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-white/[0.06] transition-colors cursor-pointer"
+          title="Copy calculation output"
+        >
+          {copied ? "Copied" : "Copy"}
+        </button>
+
+        <!-- Discreet 3-dot More Menu -->
+        <div class="relative">
+          <button
+            type="button"
+            onclick={(e) => { e.stopPropagation(); showMenu = !showMenu; }}
+            class="w-5 h-5 flex items-center justify-center rounded text-[var(--text-3)] hover:text-[var(--text)] hover:bg-white/[0.06] transition-colors cursor-pointer text-[12px] leading-none"
+            title="Actions (Export PDF, JSON, LaTeX)"
+          >
+            ···
+          </button>
+
+          {#if showMenu}
+            <div
+              class="absolute right-0 top-6 z-40 w-36 bg-[var(--surface-card)] border border-[var(--line)] rounded-[var(--r)] shadow-xl py-1 text-[11px] font-mono select-none"
+            >
+              {#if latexFormulas.length > 0}
+                <button
+                  type="button"
+                  onclick={() => { showMenu = false; handleCopyLatex(); }}
+                  class="w-full text-left px-3 py-1.5 hover:bg-white/[0.06] hover:text-[var(--text)] transition-colors cursor-pointer"
+                >
+                  {copiedLatex ? "LaTeX Copied" : "Copy LaTeX"}
+                </button>
+              {/if}
+              {#if receiptMeta}
+                <button
+                  type="button"
+                  onclick={() => { showMenu = false; handleDownloadPdf(); }}
+                  disabled={downloadingPdf}
+                  class="w-full text-left px-3 py-1.5 hover:bg-white/[0.06] hover:text-[var(--text)] transition-colors cursor-pointer text-[var(--accent)]"
+                >
+                  {downloadingPdf ? "Generating PDF…" : "Export PDF"}
+                </button>
+                <button
+                  type="button"
+                  onclick={() => { showMenu = false; handleDownloadJson(); }}
+                  class="w-full text-left px-3 py-1.5 hover:bg-white/[0.06] hover:text-[var(--text)] transition-colors cursor-pointer"
+                >
+                  Download JSON
+                </button>
+              {/if}
+              {#if onDelete && id}
+                <div class="border-t border-[var(--line-2)] my-1"></div>
+                <button
+                  type="button"
+                  onclick={() => { showMenu = false; onDelete?.(id); }}
+                  class="w-full text-left px-3 py-1.5 hover:bg-red-500/10 text-red-400 hover:text-red-300 transition-colors cursor-pointer"
+                >
+                  Delete
+                </button>
+              {/if}
+            </div>
+          {/if}
+        </div>
       </div>
     </div>
 
@@ -297,68 +363,6 @@
     <!-- eslint-disable-next-line svelte/no-at-html-tags -->
     {#if content}
       <div class="prose-vigyan text-[13.5px] select-text leading-relaxed">{@html rendered}{#if streaming}<span class="animate-blink text-[var(--accent)] ml-1">▋</span>{/if}</div>
-    {/if}
-
-    <!-- Unified Micro Action Dock -->
-    {#if !streaming && id}
-      <div class="mt-3 pt-2 border-t border-[var(--line-2)] flex items-center justify-between text-[11px] font-mono text-[var(--text-3)] select-none">
-        <div class="flex items-center gap-2">
-          <button
-            type="button"
-            onclick={handleCopy}
-            title="Copy response text"
-            class="px-2 py-0.5 rounded bg-[var(--surface)] hover:text-[var(--text)] border border-[var(--line)] transition-colors cursor-pointer"
-          >
-            {copied ? "Copied" : "Copy"}
-          </button>
-          {#if latexFormulas.length > 0}
-            <button
-              type="button"
-              onclick={handleCopyLatex}
-              title="Copy mathematical LaTeX equations to clipboard"
-              class="px-2 py-0.5 rounded bg-[var(--surface)] hover:bg-[#10b981]/15 hover:text-[#10b981] hover:border-[#10b981]/30 border border-[var(--line)] transition-colors cursor-pointer text-[10px] font-mono"
-            >
-              {copiedLatex ? "LaTeX Copied" : "Copy LaTeX"}
-            </button>
-          {/if}
-          {#if receiptMeta}
-            <button
-              type="button"
-              onclick={handleDownloadPdf}
-              disabled={downloadingPdf}
-              title="Export derivation receipt as a watermarked PDF (https://experimentlab.in)"
-              class="px-2 py-0.5 rounded bg-[#38bdf8]/10 hover:bg-[#38bdf8]/20 text-[#38bdf8] hover:border-[#38bdf8]/40 border border-[#38bdf8]/25 transition-colors cursor-pointer text-[10px] font-mono flex items-center gap-1 disabled:opacity-40"
-            >
-              {#if downloadingPdf}
-                <span class="inline-block w-2 h-2 border border-[#38bdf8] border-t-transparent rounded-full animate-spin"></span>
-              {:else}
-                <span>📄 PDF</span>
-              {/if}
-            </button>
-            <button
-              type="button"
-              onclick={handleDownloadJson}
-              title="Download signed derivation receipt JSON (.rcpt.json)"
-              class="px-2 py-0.5 rounded bg-[var(--surface)] hover:text-[var(--text)] border border-[var(--line)] transition-colors cursor-pointer text-[10px] font-mono"
-            >
-              📥 JSON
-            </button>
-          {/if}
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="text-[10px] text-[var(--text-3)] hidden sm:inline">SymPy 1.14 AST · 0 bytes sent</span>
-          {#if onDelete}
-            <button
-              type="button"
-              onclick={() => onDelete?.(id)}
-              title="Delete this calculation from context"
-              class="opacity-0 group-hover:opacity-100 hover:text-[var(--err)] transition-opacity cursor-pointer px-1 text-[10px]"
-            >
-              ✕
-            </button>
-          {/if}
-        </div>
-      </div>
     {/if}
   </div>
 {/if}

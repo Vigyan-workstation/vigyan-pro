@@ -36,7 +36,7 @@ html, body {
 
 /* ─── Text selection ───────────────────────────────── */
 ::selection {
-  background: rgba(255, 123, 95, 0.30);
+  background: rgba(249, 115, 22, 0.30);
   color: #ffffff;
 }
 
@@ -57,21 +57,22 @@ textarea {
   -webkit-app-region: no-drag;
 }
 
-/* ─── ExperimentLab Design System Tokens (v5.0.8) ────── */
+/* ─── Industrial Warm Amber-Orange & Obsidian Design Tokens ────── */
 :root, [data-theme="dark"] {
-  --bg:      #0A0A0B;
-  --surface: #111113;
-  --surface-bubble: #0E121A;
-  --surface-bubble-user: #141721;
-  --line:    rgba(255,255,255,.07);
-  --line-2:  rgba(255,255,255,.045);
-  --text:    #F1F1F3;
-  --text-2:  #9C9CA4;
-  --text-3:  #7C7C85;
-  --accent:  #FF7B5F;
-  --ok:      #3FB950;
-  --warn:    #D29922;
-  --err:     #E5534B;
+  --bg:      #09090B;
+  --surface: #121215;
+  --surface-bubble: #141418;
+  --surface-bubble-user: #18181C;
+  --surface-card: #18181B;
+  --line:    rgba(255,255,255,.08);
+  --line-2:  rgba(255,255,255,.04);
+  --text:    #F4F4F5;
+  --text-2:  #A1A1AA;
+  --text-3:  #71717A;
+  --accent:  #F97316;
+  --ok:      #F97316;
+  --warn:    #F59E0B;
+  --err:     #EF4444;
   --font:    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --mono:    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   --t:       130ms cubic-bezier(.2,0,0,1);
@@ -82,21 +83,22 @@ textarea {
 
   /* Layout compatibility aliases */
   --guide-color: var(--line);
-  --guide-active: rgba(255, 123, 95, 0.40);
+  --guide-active: rgba(249, 115, 22, 0.40);
 }
 
 [data-theme="light"] {
-  --bg:      #F8F9FA;
+  --bg:      #FAFAF9;
   --surface: #FFFFFF;
   --surface-bubble: #FFFFFF;
-  --surface-bubble-user: #F0F4F8;
-  --line:    rgba(0,0,0,.09);
-  --line-2:  rgba(0,0,0,.05);
-  --text:    #111827;
-  --text-2:  #4B5563;
-  --text-3:  #6B7280;
-  --accent:  #E05338;
-  --ok:      #16A34A;
+  --surface-bubble-user: #F4F4F5;
+  --surface-card: #F4F4F5;
+  --line:    rgba(0,0,0,.08);
+  --line-2:  rgba(0,0,0,.04);
+  --text:    #18181B;
+  --text-2:  #52525B;
+  --text-3:  #A1A1AA;
+  --accent:  #EA580C;
+  --ok:      #EA580C;
   --warn:    #D97706;
   --err:     #DC2626;
   --font:    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
@@ -109,7 +111,7 @@ textarea {
 
   /* Layout compatibility aliases */
   --guide-color: var(--line);
-  --guide-active: rgba(224, 83, 56, 0.40);
+  --guide-active: rgba(234, 88, 12, 0.40);
 }
 
 @keyframes springCardIn {

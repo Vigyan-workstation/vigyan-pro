@@ -351,29 +351,29 @@
     <div class="max-w-[880px] mx-auto w-full flex flex-col gap-3.5">
 
       {#if chatStore.messages.length === 0}
-        <!-- Welcome Hero -->
-        <div class="flex flex-col items-center justify-center min-h-[52vh] text-center gap-6 animate-fade-up select-none">
-          <div class="flex flex-col items-center gap-3">
-            <div class="w-12 h-12 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center shadow-lg">
-              <svg class="w-7 h-7 text-[#ffffff]" viewBox="0 0 100 100" fill="currentColor">
-                <polygon points="50,90 20,20 38,20 50,65 62,20 80,20" />
-              </svg>
-            </div>
-            <h1 class="text-2xl font-bold text-white tracking-tight">Vigyan Pro</h1>
-            <p class="text-[#9ca3af] text-[14px] max-w-md leading-relaxed">
-              Sovereign scientific intelligence. Exact mathematical derivations, offline document analysis, and zero cloud footprint.
+        <!-- Pure Minimalist Empty State -->
+        <div class="flex flex-col items-center justify-center min-h-[50vh] text-center gap-4 animate-fade-up select-none">
+          <div class="flex flex-col items-center gap-1.5">
+            <h1 class="text-xl font-semibold tracking-tight text-[var(--text)]">Vigyan Workstation</h1>
+            <p class="text-[12px] font-mono text-[var(--text-3)] max-w-sm leading-relaxed">
+              Private local mathematical intelligence · SymPy 1.14 AST
             </p>
           </div>
 
-          <!-- Starter Chips -->
-          <div class="flex flex-wrap justify-center gap-2.5 mt-1">
-            {#each STARTERS as s}
+          <!-- Clean Text Suggestions (No noisy badges) -->
+          <div class="flex flex-col items-center gap-1.5 mt-2 max-w-md w-full px-4">
+            {#each [
+              "integrate x^2 * exp(-x) from 0 to infinity",
+              "derivative of x^3 * sin(x) with step-by-step proof",
+              "derive step response for series RLC circuit"
+            ] as prompt}
               <button
-                onclick={() => send(s.prompt)}
-                class="flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#08090d] border border-white/10 text-xs text-[#9ca3af] hover:text-white hover:border-white/25 transition-all shadow-sm cursor-pointer"
+                type="button"
+                onclick={() => send(prompt)}
+                class="w-full text-left px-3.5 py-2 rounded-[var(--r)] bg-white/[0.02] hover:bg-white/[0.06] border border-[var(--line-2)] hover:border-[var(--line)] text-xs font-mono text-[var(--text-2)] hover:text-[var(--text)] transition-all cursor-pointer flex items-center justify-between group"
               >
-                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.08] text-[#10b981] font-semibold">{s.badge}</span>
-                <span>{s.label}</span>
+                <span>&gt; {prompt}</span>
+                <span class="text-[10px] text-[var(--accent)] opacity-0 group-hover:opacity-100 transition-opacity">↵</span>
               </button>
             {/each}
           </div>
@@ -623,53 +623,45 @@
           <!-- Bottom Action Row: Tools + Keyboard Hints -->
           <div class="flex items-center justify-between px-3 py-1.5 border-t border-[var(--line-2)] text-[10.5px] font-mono text-[var(--text-3)] select-none">
             <div class="flex items-center gap-1.5 overflow-x-auto py-0.5" style="scrollbar-width: none;">
-              {#each [
-                { label: "∫ /int", snippet: "integrate " },
-                { label: "d/dx /diff", snippet: "derivative of " },
-                { label: "lim /lim", snippet: "limit as x approaches 0 of " },
-                { label: "⚗ /solve", snippet: "solve " },
-                { label: "📈 /plot", snippet: "plot " },
-                { label: "⚛ /physics", snippet: "derive step response for " }
-              ] as tool}
-                <button
-                  type="button"
-                  onclick={() => {
-                    input = tool.snippet + input;
-                    isInputFocused = true;
-                    if (textareaEl) {
-                      textareaEl.focus();
-                      autoResize();
-                    }
-                  }}
-                  class="px-2 py-0.5 rounded-[4px] bg-white/[0.04] hover:bg-white/[0.08] hover:text-[var(--text)] border border-[var(--line-2)] transition-all cursor-pointer whitespace-nowrap active:scale-95"
-                  title="Insert {tool.label}"
-                >
-                  {tool.label}
-                </button>
-              {/each}
+              {#if isInputFocused || input.includes('/')}
+                {#each [
+                  { label: "∫ /int", snippet: "integrate " },
+                  { label: "d/dx /diff", snippet: "derivative of " },
+                  { label: "lim /lim", snippet: "limit as x approaches 0 of " },
+                  { label: "⚗ /solve", snippet: "solve " },
+                  { label: "📈 /plot", snippet: "plot " },
+                  { label: "⚛ /physics", snippet: "derive step response for " }
+                ] as tool}
+                  <button
+                    type="button"
+                    onclick={() => {
+                      input = tool.snippet + input.replace(/^\//, '');
+                      isInputFocused = true;
+                      if (textareaEl) {
+                        textareaEl.focus();
+                        autoResize();
+                      }
+                    }}
+                    class="px-2 py-0.5 rounded-[4px] bg-white/[0.04] hover:bg-white/[0.08] hover:text-[var(--text)] border border-[var(--line-2)] transition-all cursor-pointer whitespace-nowrap active:scale-95"
+                    title="Insert {tool.label}"
+                  >
+                    {tool.label}
+                  </button>
+                {/each}
+              {:else}
+                <span class="text-[10px] text-[var(--text-3)]">Type <code class="text-[var(--accent)]">/</code> for calculus tools</span>
+              {/if}
             </div>
 
             <div class="flex items-center gap-2 flex-shrink-0 pl-2">
-              <span class="hidden sm:inline text-[10px] text-[var(--text-3)]">SymPy 1.14</span>
               <span class="border border-[var(--line-2)] px-1 rounded text-[9.5px]">{isMac ? '⌘↵' : 'Ctrl+↵'}</span>
             </div>
           </div>
         </div>
       {/if}
 
-      <div class="w-full mt-2 pt-1.5 flex items-center justify-between text-[10px] font-mono text-[var(--text-3)] select-none border-t border-[var(--line-2)]">
-        <div class="flex items-center gap-2">
-          <span class="text-[var(--ok)] font-medium">● AIR-GAPPED</span>
-          <span>•</span>
-          <span>Zero Cloud Egress</span>
-        </div>
-        <div class="hidden sm:flex items-center gap-2">
-          <span>SymPy 1.14 AST</span>
-          <span>•</span>
-          <span>Deterministic CAS AST</span>
-          <span>•</span>
-          <span>SHA-256 Receipts</span>
-        </div>
+      <div class="w-full mt-1.5 flex items-center justify-end text-[10px] font-mono text-[var(--text-3)] select-none">
+        <span>offline · sympy 1.14 cas</span>
       </div>
     </div>
   </div>

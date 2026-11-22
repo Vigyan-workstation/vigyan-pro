@@ -292,118 +292,48 @@
 
 <div
   class="h-screen w-screen bg-[var(--bg)] text-[var(--text)] overflow-hidden font-sans"
-  style="display: grid; grid-template-rows: 44px 1fr; grid-template-columns: 220px minmax(0, 1fr){activeReceipt ? ' 264px' : ''};"
+  style="display: grid; grid-template-rows: 38px 1fr; grid-template-columns: 220px minmax(0, 1fr){activeReceipt ? ' 264px' : ''};"
 >
 
-  <!-- Titlebar: 44px top-bar spanning the full grid width -->
-  <header class="h-11 flex items-center justify-between px-4 border-b border-[var(--line)] bg-[var(--surface)] backdrop-blur-md z-30 select-none" style="grid-column: 1 / -1;">
+  <!-- Minimal Hardware Titlebar: 38px Clean Bar -->
+  <header class="h-[38px] flex items-center justify-between px-4 border-b border-[var(--line)] bg-[var(--surface)] select-none text-xs font-mono" style="grid-column: 1 / -1;">
 
-    <!-- Left: Refined Brand Identity -->
-    <div class="flex items-center gap-2.5">
-      <div class="w-5 h-5 rounded bg-white/[0.06] border border-white/15 flex items-center justify-center shadow-inner">
-        <svg class="w-3 h-3 text-[#10b981]" viewBox="0 0 100 100" fill="currentColor">
-          <polygon points="50,90 20,20 38,20 50,65 62,20 80,20" />
-        </svg>
-      </div>
-      <span class="text-[13px] font-semibold tracking-tight text-[var(--text)]">Vigyan Pro</span>
-      <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/[0.04] border border-white/10 text-emerald-400">v5.0.8</span>
+    <!-- Left: Minimal Monospace Brand with Warm Amber Dot -->
+    <div class="flex items-center gap-2">
+      <span class="text-[13px] font-semibold tracking-tight text-[var(--text)] font-sans">Vigyan Pro</span>
+      <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" title="Air-gapped offline runtime"></span>
     </div>
 
-    <!-- Center: 3-Model Segmented Switcher & Live Engine Status -->
-    <div class="hidden sm:flex items-center gap-2.5">
-      <nav class="flex items-center p-0.5 rounded-full bg-[var(--surface)] border border-[var(--line)]" aria-label="Sovereign model switcher">
-        {#each [
-          { id: "4b", label: "4B Daily", fname: "gemma-4-e4b-qat-q4-0.gguf" },
-          { id: "7b", label: "7B Production", fname: "vigyan-7b-quad-master-q4_k_m.gguf" },
-          { id: "12b", label: "12B Advanced", fname: "gemma-4-12b-qat-q4-0.gguf" }
-        ] as seg}
-          {@const isActive = Boolean(activeModelName && (activeModelName.toLowerCase().includes(seg.id) || activeModelName.toLowerCase().includes(seg.fname.toLowerCase())))}
-          <button
-            onclick={() => handleSegmentClick(seg.fname)}
-            class="px-2.5 py-0.5 rounded-full text-[11px] font-mono transition-all cursor-pointer {isActive
-              ? 'bg-[var(--accent)]/15 text-[var(--accent)] font-medium shadow-sm'
-              : 'text-[var(--text-3)] hover:text-[var(--text)] hover:bg-white/[0.05]'}"
-            title="Switch to {seg.label} (Click to activate or download)"
-          >
-            {seg.label}
-          </button>
-        {/each}
-      </nav>
-
-      {#if activeDownload && (activeDownload.status === "downloading" || activeDownload.status === "starting")}
-        <button
-          onclick={() => (modelsOpen = true)}
-          class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/10 border border-sky-500/25 text-[10px] font-mono text-sky-400 cursor-pointer animate-pulse"
-          title="Downloading {activeDownload.name || activeDownload.filename}: {activeDownload.progress_pct.toFixed(0)}%"
-        >
-          <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
-          <span>⬇ {activeDownload.progress_pct.toFixed(0)}%</span>
-        </button>
-      {:else}
-        <div
-          class="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono text-[var(--text-3)]"
-          title="RAM: {ramUsedGb}G / {ramTotalGb}G ({ramPercent}%)"
-        >
-          <span
-            class="w-1.5 h-1.5 rounded-full {ollamaConnected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}"
-          ></span>
-          <span>{ollamaConnected ? (activeModelName ? 'Offline' : 'No Model') : 'Connecting'}</span>
-        </div>
-      {/if}
+    <!-- Center: Sleek Single-Pill Active Model Selector -->
+    <div class="flex items-center">
+      <button
+        onclick={() => (modelsOpen = !modelsOpen)}
+        class="flex items-center gap-1.5 px-3 py-1 rounded-[var(--r)] bg-white/[0.04] hover:bg-white/[0.08] text-[11px] text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] transition-all cursor-pointer"
+        title="Active computation model — click to switch or download"
+      >
+        <span>{activeModelName ? (activeModelName.toLowerCase().includes('7b') ? '7B Production' : (activeModelName.toLowerCase().includes('4b') ? '4B Daily' : (activeModelName.toLowerCase().includes('12b') ? '12B Advanced' : activeModelName))) : '7B Production'}</span>
+        <span class="text-[9px] text-[var(--text-3)]">▾</span>
+      </button>
     </div>
 
-    <!-- Right: Frictionless Executive Actions -->
+    <!-- Right: Minimal Theme & Settings -->
     <div class="flex items-center gap-1.5">
-      {#if chatStore.messages.length > 0}
-        <button
-          onclick={newChat}
-          class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono text-[var(--text-2)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-all cursor-pointer border border-transparent"
-          title="Start fresh conversation (Cmd+N)"
-        >
-          <span>+ New</span>
-        </button>
-      {/if}
-
-      <!-- Theme Switcher (☀️ Light / 🌙 Dark) -->
       <button
         type="button"
         onclick={toggleTheme}
-        class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-mono text-[var(--text-2)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-all cursor-pointer border border-[var(--line)]"
-        title="Switch theme ({theme === 'dark' ? 'Light mode' : 'Dark mode'})"
+        class="w-7 h-7 flex items-center justify-center rounded-[var(--r)] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-colors cursor-pointer text-xs"
+        title="Toggle light/dark theme"
       >
-        <span>{theme === "dark" ? "☀️ Light" : "🌙 Dark"}</span>
-      </button>
-
-      <!-- Direct Models Drawer Button -->
-      <button
-        onclick={() => (modelsOpen = !modelsOpen)}
-        class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono text-[var(--text-2)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-all cursor-pointer border border-transparent"
-        title="Intelligence Models (Cmd+Shift+M or Cmd+O)"
-      >
-        <svg class="w-3.5 h-3.5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-          <line x1="8" y1="21" x2="16" y2="21"></line>
-          <line x1="12" y1="17" x2="12" y2="21"></line>
-        </svg>
-        <span class="hidden md:inline">Models</span>
-        {#if installedCount > 0}
-          <span class="text-[9px] px-1 rounded-full bg-white/10 text-[var(--text-2)] font-mono">{installedCount}</span>
-        {/if}
+        {theme === "dark" ? "☼" : "🌙"}
       </button>
 
       <button
         onclick={() => (settingsOpen = !settingsOpen)}
-        class="w-7 h-7 flex items-center justify-center rounded-lg text-[var(--text-2)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-all cursor-pointer"
+        class="w-7 h-7 flex items-center justify-center rounded-[var(--r)] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-colors cursor-pointer text-xs"
         aria-label="Preferences"
-        title="Preferences (Cmd+,)"
+        title="Preferences (⌘,)"
       >
-        <svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5">
-          <path
-            fill-rule="evenodd"
-            d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z"
-            clip-rule="evenodd"
-          />
-        </svg>
+        ⚙
       </button>
     </div>
   </header>
