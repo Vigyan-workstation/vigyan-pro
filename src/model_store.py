@@ -771,8 +771,8 @@ def _scan_and_cache_hf_repos(cache_file: str) -> List[Dict[str, Any]]:
             2 if "gemma-4-12b" in m["filename"] else 3,
             m["size_bytes"]
         ))
-        os.makedirs(os.path.dirname(cache_file), exist_ok=True)
         try:
+            os.makedirs(os.path.dirname(cache_file), exist_ok=True)
             with open(cache_file, "w") as f:
                 json.dump({"timestamp": now, "models": discovered}, f, indent=2)
         except Exception:
@@ -791,7 +791,10 @@ def get_models_catalog(force_refresh: bool = False) -> Dict[str, Any]:
     total_ram = hw.get("total_ram_gb", 8.0)
 
     target_dir = os.path.expanduser("~/.vigyan/models")
-    os.makedirs(target_dir, exist_ok=True)
+    try:
+        os.makedirs(target_dir, exist_ok=True)
+    except OSError:
+        pass
 
     local_files = {}
     try:
@@ -806,7 +809,7 @@ def get_models_catalog(force_refresh: bool = False) -> Dict[str, Any]:
     except Exception:
         pass
 
-    active_path = runtime.LLAMA_SUPERVISOR.model_path or ""
+    active_path = getattr(runtime.LLAMA_SUPERVISOR, "model_path", "") or ""
     active_filename = os.path.basename(active_path) if active_path else ""
 
     result_models = []

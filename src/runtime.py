@@ -1,5 +1,5 @@
 """
-Vigyan Pro Workstation — Runtime Singleton Holder (v5.0.8)
+Vigyan Pro Workstation — Runtime Singleton Holder (v6.0.0)
 Holds process-wide state shared by the split modules without creating import
 cycles: the llama-server supervisor instance (late-bound by the launcher) and
 the ephemeral session token.

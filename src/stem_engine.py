@@ -1,5 +1,5 @@
 """
-Vigyan Pro Workstation — Deterministic STEM Engine (v5.0.8)
+Vigyan Pro Workstation — Deterministic STEM Engine (v6.0.0)
 Split from launch_desktop.py: SymPy AST sandbox, math-expression extraction,
 curated GraphRAG axioms, and neuro-symbolic query enrichment.
 """

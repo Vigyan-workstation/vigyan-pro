@@ -24,7 +24,7 @@ from typing import Optional, List, Dict, Any
 DEFAULT_HOST = "http://127.0.0.1:8086"
 MODELS_DIR = os.path.expanduser("~/.vigyan/models")
 
-# Single source of truth for the authorized fleet (v5.0.8 Free Tier).
+# Single source of truth for the authorized fleet (v6.0.0 Sovereign Fleet).
 # Keep launch_desktop/bridge_server importing the same definitions.
 from model_store import (  # noqa: E402
     ALLOWED_SOVEREIGN_MODELS,
@@ -638,13 +638,13 @@ def cmd_receipts(verify_all: bool = False, export_dir: Optional[str] = None) -> 
 
 def print_usage():
     print("""
-Vigyan Pro Sovereign CLI v5.0.8 [100% Offline • Air-Gapped STEM Workstation]
+Vigyan Pro Sovereign CLI v6.0.0 [100% Offline • Air-Gapped STEM Workstation]
 Usage:
   vigyan                                Launch interactive scientific REPL
-  vigyan run [4b|7b|12b]                Launch REPL with a specific model
-  vigyan models | ls                    List 3 authorized models with hardware compatibility
-  vigyan pull <4b|7b|12b>               Download model directly to ~/.vigyan/models/
-  vigyan rm <4b|7b|12b>                 Delete local model and reclaim disk space
+  vigyan run [alias]                    Launch REPL with a specific model (e.g. olmoe:1-7b)
+  vigyan models | ls                    List authorized sovereign models with hardware compatibility
+  vigyan pull <alias>                   Download model directly to ~/.vigyan/models/
+  vigyan rm <alias>                     Delete local model and reclaim disk space
   vigyan serve [--port 8086]            Start OpenAI-compatible API server for VS Code
   vigyan verify <receipt.rcpt.json>     Re-verify a signed derivation receipt (exit 0/1/2)
   vigyan receipts [--verify-all] [--export DIR]   List / export saved receipts
@@ -655,13 +655,17 @@ Usage:
   cat file.py | vigyan "<query>"        Analyze piped code with instructions
 
 Authorized Sovereign Models:
-  4b   • Gemma 4 E4B Daily     (2.50 GB)  Fast Daily STEM, Calculus & Exact Symbolic CAS
-  7b   • Vigyan-7B Quad-Master (4.16 GB)  Production Physics, Proofs & Engineering
-  12b  • Gemma 4 12B Advanced  (6.70 GB)  Deep Chain-of-Thought Reasoning
+  olmoe:1-7b    • OLMoE 1-7B Ultra-MoE  (4.16 GB)  Default Instant STEM Agent (Apache 2.0)
+  vigyan:7b     • Vigyan Gen 4 Flagship (4.47 GB)  Curated Scientific Reasoning (Personal)
+  gemma:4b      • Gemma 4 4B Daily      (5.15 GB)  Rapid Math & Exact Symbolic CAS (Apache 2.0)
+  gemma:12b     • Gemma 4 12B Advanced  (6.98 GB)  Doctoral Theoretical Physics (Apache 2.0)
+  biomistral:7b • BioMistral 7B         (4.37 GB)  Biomedical & Genomic Literature (Apache 2.0)
+  olmo:7b       • OLMo 2 7B             (4.47 GB)  Open Reproducible Science (Apache 2.0)
+  gemma:26b     • Gemma 4 26B-A4B MoE   (11.8 GB)  Frontier Multi-Domain MoE (Apache 2.0)
 
 Examples:
   vigyan models
-  vigyan pull 4b
+  vigyan pull olmoe:1-7b
   vigyan "Solve d^2y/dx^2 + 4y = 0"
   cat main.py | vigyan "Explain any numerical instability"
   vigyan serve --port 8086
@@ -871,7 +875,7 @@ def main():
         try:
             from version import __version__
         except Exception:
-            __version__ = "5.0.8"
+            __version__ = "6.0.0"
         print(f"Vigyan Pro v{__version__} [Sovereign Offline Intelligence]")
         return
 

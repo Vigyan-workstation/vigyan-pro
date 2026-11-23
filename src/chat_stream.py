@@ -1,5 +1,5 @@
 """
-Vigyan Pro Workstation — Conversation Planner (v5.0.8)
+Vigyan Pro Workstation — Conversation Planner (v6.0.0)
 Split from launch_desktop.py: cascade model routing, conversation-history
 compression, and message text normalisation.
 """
