@@ -7,7 +7,6 @@
   import ThinkingBlock from "./ThinkingBlock.svelte";
   import MessageBubble from "./MessageBubble.svelte";
   import DockedActionBar from "./DockedActionBar.svelte";
-  import { artifactStore, type Artifact } from "../lib/artifactStore.svelte";
 
   interface Props {
     model: string;
@@ -26,7 +25,6 @@
     onPauseDownload?: (dl: any) => void;
     onResumeDownload?: (dl: any) => void;
     onCancelDownload?: (dl: any) => void;
-    onReceiptReady?: (meta: import("../lib/chatStore.svelte").ReceiptMeta) => void;
   }
   let {
     model,
@@ -38,7 +36,6 @@
     onPauseDownload,
     onResumeDownload,
     onCancelDownload,
-    onReceiptReady,
   }: Props = $props();
 
   let input = $state("");
@@ -156,59 +153,6 @@
     }
   }
 
-  function synthesizeArtifactIfMath(msgIndex: number, userPrompt: string, receipt: any = null) {
-    const msg = chatStore.messages[msgIndex];
-    if (!msg || msg.artifact) return;
-    const content = msg.content;
-    const isMathProof =
-      content.includes("$$") ||
-      content.includes("\\[") ||
-      content.includes("\\frac") ||
-      content.includes("\\partial") ||
-      content.includes("\\int") ||
-      content.toLowerCase().includes("derivation") ||
-      content.toLowerCase().includes("proof") ||
-      userPrompt.toLowerCase().includes("derive") ||
-      userPrompt.toLowerCase().includes("rlc") ||
-      userPrompt.toLowerCase().includes("proof");
-
-    if (isMathProof && content.length > 50) {
-      let title = "Analytical STEM Derivation";
-      const headerMatch = content.match(/^#+\s*(.+)$/m);
-      if (headerMatch) {
-        title = headerMatch[1].trim();
-      } else if (userPrompt.toLowerCase().includes("rlc")) {
-        title = "RLC Circuit Underdamped Transient Proof";
-      } else if (userPrompt.toLowerCase().includes("tunneling")) {
-        title = "Quantum Tunneling Transmission Derivation";
-      } else if (userPrompt.toLowerCase().includes("integral") || userPrompt.toLowerCase().includes("calculus")) {
-        title = "Definite Integral Analytical Derivation";
-      }
-
-      const artId = `A-${Math.floor(100 + Math.random() * 900)}`;
-      const cleanContent = content.replace(/<\/?(?:code|pre|solution|sstream|latex|math)>/gi, "").trim();
-      // Receipt status is only "verified" when the backend emitted an actual
-      // signed derivation receipt with residual <= 1e-10 — never from keywords.
-      const hasSignedReceipt = !!(receipt && receipt.signature && receipt.signature.value);
-      const residual = receipt?.derivation?.[0]?.residual_error;
-      const isVerified = hasSignedReceipt && (residual === undefined || residual <= 1e-10);
-      const receiptStatus = isVerified ? "verified" : (hasSignedReceipt ? "unable_to_check" : "unverified");
-      const artifact: Artifact = {
-        id: artId,
-        title: title,
-        type: "derivation",
-        content: cleanContent,
-        verified: isVerified,
-        sympyResidual: residual !== undefined ? residual.toExponential(3) : undefined,
-        receiptStatus: receiptStatus,
-        createdAt: Date.now(),
-      };
-      msg.artifact = artifact;
-      msg.receiptStatus = receiptStatus;
-      chatStore.save();
-    }
-  }
-
   async function send(text: string) {
     const trimmed = text.trim();
     if (!trimmed || isStreaming) return;
@@ -295,7 +239,6 @@
             casReason: pendingReceipt?.cas_reason || pendingReceipt?.verification?.symbolic,
             residual: pendingReceipt?.residual || pendingReceipt?.verification?.residual_error,
           };
-          onReceiptReady?.(chatStore.messages[idx].receiptMeta!);
           scrollToBottom();
         } else if (chunk.toolData) {
           if (!chatStore.messages[idx].toolResults) {
@@ -316,7 +259,6 @@
           if (chunk.type === "error") {
             chatStore.messages[idx].content = chunk.text || "Unable to reach local intelligence engine. Please check that a model is installed in Models (Cmd+M).";
           }
-          synthesizeArtifactIfMath(idx, trimmed, pendingReceipt);
           chatStore.save();
           isStreaming = false;
         }
@@ -423,10 +365,8 @@
                   streaming={msg.streaming}
                   toolResults={msg.toolResults}
                   digest={msg.digest}
-                  artifact={msg.artifact}
                   receiptStatus={msg.receiptStatus}
                   receiptMeta={msg.receiptMeta}
-                  onReceiptClick={(meta) => onReceiptReady?.(meta)}
                   onDelete={(id) => chatStore.deleteMessage(id)}
                 />
               {/if}

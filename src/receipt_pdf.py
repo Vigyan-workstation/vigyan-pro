@@ -105,7 +105,15 @@ def receipt_lines(receipt: Dict[str, Any], source_path: str = "") -> List[str]:
             }]
 
     hw_lines.append("")
-    hw_lines.append(f"Derivation ({len(derivation)} step(s)):")
+    content_body = receipt.get("content")
+    if content_body and len(str(content_body).strip()) > 0:
+        hw_lines.append("Analytical Derivation & Solution:")
+        hw_lines.append("-" * 68)
+        clean_c = str(content_body).replace("```latex", "").replace("```markdown", "").replace("```", "").strip()
+        hw_lines.extend(_wrap(clean_c))
+        hw_lines.append("")
+
+    hw_lines.append(f"Derivation Steps ({len(derivation)} step(s)):")
     for step in derivation:
         num = step.get("step", 0)
         hw_lines.append(f"  Step {num}: {step.get('expression', '')}")

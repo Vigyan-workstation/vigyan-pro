@@ -6,15 +6,12 @@
   import Chat from "./components/Chat.svelte";
   import SettingsPanel from "./components/SettingsPanel.svelte";
   import ModelsDrawer, { type DownloadInfo } from "./components/ModelsDrawer.svelte";
-  import ArtifactStudio from "./components/ArtifactStudio.svelte";
   import ChatHistory from "./components/ChatHistory.svelte";
-  import ReceiptInspector from "./components/ReceiptInspector.svelte";
   import ReceiptsArchive from "./components/ReceiptsArchive.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
   import { checkOllamaStatus, DEFAULT_MODEL, getAgentHost, getVigyanToken } from "./lib/ollama";
   import { chatStore, type ReceiptMeta } from "./lib/chatStore.svelte";
   import { sessionStore } from "./lib/sessionStore.svelte";
-  import { artifactStore } from "./lib/artifactStore.svelte";
 
   let settingsOpen = $state(false);
   let modelsOpen = $state(false);
@@ -43,9 +40,6 @@
 
   // Session rail state
   let sessionId = $state<string>(Math.random().toString(36).slice(2, 12));
-
-  // Receipt inspector state
-  let activeReceipt = $state<ReceiptMeta | null>(null);
 
   // Proportional Zoom Engine (0.7 - 1.8x)
   let zoomLevel = $state<number>(
@@ -128,15 +122,10 @@
     } catch (e) {}
   }
 
-  function openReceipt(meta: ReceiptMeta) {
-    activeReceipt = meta;
-  }
-
   function newChat() {
     sessionStore.newSession(sessionId, chatStore.messages);
     sessionId = Math.random().toString(36).slice(2, 12);
     chatStore.clear();
-    activeReceipt = null;
   }
 
   function restoreSession(id: string) {
@@ -144,7 +133,6 @@
     if (msgs) {
       chatStore.messages = msgs;
       chatStore.save();
-      activeReceipt = null;
     }
   }
 
@@ -152,9 +140,6 @@
     { label: "New Chat", shortcut: "⌘N", action: newChat },
     { label: "Intelligence Models", shortcut: "⌘⇧M", action: () => (modelsOpen = true) },
     { label: "Settings", shortcut: "⌘,", action: () => (settingsOpen = true) },
-    ...(activeReceipt
-      ? [{ label: "Re-run Verification", shortcut: "", action: () => openReceipt(activeReceipt!) }]
-      : []),
   ]);
   // Keep the session rail in sync with the live message array.
   $effect(() => {
@@ -275,7 +260,7 @@
 
 <div
   class="h-screen w-screen bg-[var(--bg)] text-[var(--text)] overflow-hidden font-sans"
-  style="zoom: {zoomLevel}; display: grid; grid-template-rows: 38px 1fr; grid-template-columns: 220px minmax(0, 1fr){activeReceipt ? ' 264px' : ''};"
+  style="zoom: {zoomLevel}; display: grid; grid-template-rows: 38px 1fr; grid-template-columns: 220px minmax(0, 1fr);"
 >
 
   <!-- Transient Zoom Level HUD -->
@@ -346,11 +331,11 @@
     />
   </div>
 
-  <!-- Center: Main Workspace (grid row 2, column 2) with optional split Artifact Studio -->
-  <main class="min-h-0 min-w-0 overflow-hidden relative w-full h-full flex flex-row" style="grid-column: 2;">
+  <!-- Center: Main Workspace (grid row 2, column 2) -->
+  <main class="min-h-0 min-w-0 overflow-hidden relative w-full h-full flex flex-col" style="grid-column: 2;">
     {#if activeView === "workbench"}
       <!-- Sovereign Dialogue Stream -->
-      <div class="h-full flex-1 min-w-[360px] overflow-hidden transition-all duration-300">
+      <div class="h-full w-full overflow-hidden">
         <Chat
           {model}
           {fontSize}
@@ -365,39 +350,15 @@
           onPauseDownload={handlePauseDownload}
           onResumeDownload={handleResumeDownload}
           onCancelDownload={handleCancelDownload}
-          onReceiptReady={openReceipt}
         />
       </div>
-
-      <!-- Sovereign Artifact Studio (Split Canvas) -->
-      {#if artifactStore.activeArtifact}
-        <div class="w-px bg-white/10 flex-shrink-0"></div>
-        <div class="h-full w-[50%] min-w-[420px] max-w-[70%] flex-shrink-0 animate-in slide-in-from-right-4 duration-200">
-          <ArtifactStudio
-            artifact={artifactStore.activeArtifact}
-            onClose={() => artifactStore.closeArtifact()}
-          />
-        </div>
-      {/if}
     {:else if activeView === "receipts"}
       <!-- Persistent Receipts Archive Table View -->
       <div class="h-full flex-1 min-w-0 overflow-hidden">
-        <ReceiptsArchive
-          onInspectReceipt={(rcpt) => openReceipt(rcpt)}
-        />
+        <ReceiptsArchive />
       </div>
     {/if}
   </main>
-
-  <!-- Right: Receipt_Inspector (264px, grid row 2, column 3; collapses when no receipt) -->
-  {#if activeReceipt}
-    <div class="h-full min-h-0 overflow-hidden border-l border-[var(--line)] bg-[var(--surface)] spring-drawer-in">
-      <ReceiptInspector
-        receipt={activeReceipt}
-        onClose={() => (activeReceipt = null)}
-      />
-    </div>
-  {/if}
 
   <!-- Intelligence Models Slide-in Drawer -->
   <ModelsDrawer
