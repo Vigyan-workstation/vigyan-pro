@@ -8,8 +8,7 @@
   }
   let { text, streaming, done }: Props = $props();
 
-  // svelte-ignore state_referenced_locally
-  let expanded = $state(!done);
+  let expanded = $state(true);
 
   // Clean raw logger tokens or debug traces into plain human thought text
   const cleanThinkingText = $derived(
@@ -25,13 +24,6 @@
     (cleanThinkingText.match(/^(?:step\s*\d+|^\d+\.)/gim) ?? []).length ||
     (cleanThinkingText.split("\n").filter(l => l.trim().length > 15).length > 2 ? 4 : 2)
   );
-
-  $effect(() => {
-    if (done && !streaming) {
-      const timer = setTimeout(() => { expanded = false; }, 900);
-      return () => clearTimeout(timer);
-    }
-  });
 </script>
 
 {#if cleanThinkingText || streaming}

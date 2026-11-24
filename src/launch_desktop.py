@@ -467,14 +467,22 @@ def main():
             action = decision.get_navigation_action()
             req = action.get_request()
             uri = req.get_uri() if req else ""
-            if uri.startswith(f"http://127.0.0.1:{bridge_port}") or uri.startswith(f"http://localhost:{bridge_port}") or uri.startswith("file://") or uri.startswith("about:blank"):
+            if (
+                uri.startswith(f"http://127.0.0.1:{bridge_port}")
+                or uri.startswith(f"http://localhost:{bridge_port}")
+                or uri.startswith("file://")
+                or uri.startswith("about:blank")
+                or uri.startswith("blob:")
+                or uri.startswith("data:")
+            ):
                 return False
             decision.ignore()
-            try:
-                import webbrowser
-                webbrowser.open(uri)
-            except Exception:
-                pass
+            if uri.startswith("http://") or uri.startswith("https://"):
+                try:
+                    import webbrowser
+                    webbrowser.open(uri)
+                except Exception:
+                    pass
             return True
         return False
 

@@ -36,6 +36,8 @@
   let copied = $state(false);
   let copiedLatex = $state(false);
   let downloadingPdf = $state(false);
+  let savedPdfPath = $state<string | null>(null);
+  let openingPdf = $state(false);
 
   const isUser = $derived(role === "user");
 
@@ -89,25 +91,43 @@
           content: content,
           latex: latexFormulas[0] || "",
           question: "Mathematical Derivation & Analytical Solution",
-          verified: receiptStatus === "verified"
+          verified: receiptStatus === "verified",
+          save_to_disk: true,
+          format: "json"
         }),
-        signal: AbortSignal.timeout(10_000)
+        signal: AbortSignal.timeout(15_000)
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
-      const dispo = res.headers.get("Content-Disposition") || "";
-      const name = dispo.match(/filename="([^"]+)"/)?.[1] || `derivation-export-${Date.now().toString(36)}.pdf`;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = name;
-      a.click();
-      URL.revokeObjectURL(url);
+      const data = await res.json();
+      if (data.file_path) {
+        savedPdfPath = data.file_path;
+      }
     } catch (e: any) {
-      console.error("PDF download failed", e);
+      console.error("PDF export failed", e);
       alert(`PDF export failed: ${e?.message || e}`);
     } finally {
       downloadingPdf = false;
+    }
+  }
+
+  async function handleOpenPdf() {
+    if (!savedPdfPath || openingPdf) return;
+    openingPdf = true;
+    try {
+      const host = getAgentHost();
+      const token = getVigyanToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["X-Vigyan-Token"] = token;
+
+      await fetch(`${host}/api/system/open-file`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ path: savedPdfPath }),
+      });
+    } catch (e: any) {
+      console.error("Failed to open PDF", e);
+    } finally {
+      openingPdf = false;
     }
   }
 
@@ -212,19 +232,37 @@
             {copied ? "Copied!" : "Copy"}
           </button>
 
-          <!-- 1-Click Export PDF Button -->
-          <button
-            type="button"
-            onclick={handleDownloadPdf}
-            disabled={downloadingPdf}
-            class="px-2.5 py-0.5 rounded text-[10px] font-semibold bg-[var(--surface-card)] hover:bg-[var(--line)] text-[var(--accent)] border border-[var(--accent)]/30 hover:border-[var(--accent)]/60 transition-all cursor-pointer flex items-center gap-1 active:scale-95 disabled:opacity-50"
-            title="Export publication PDF document"
-          >
-            <svg class="w-3 h-3 text-[var(--accent)]" viewBox="0 0 20 20" fill="currentColor">
-              <path fill-rule="evenodd" d="M4.5 2A1.5 1.5 0 003 3.5v13A1.5 1.5 0 004.5 18h11a1.5 1.5 0 001.5-1.5V7.621a1.5 1.5 0 00-.44-1.06l-4.12-4.122A1.5 1.5 0 0011.378 2H4.5zm4.75 6.75a.75.75 0 011.5 0v3.94l1.72-1.72a.75.75 0 111.06 1.06l-3 3a.75.75 0 01-1.06 0l-3-3a.75.75 0 111.06-1.06l1.72 1.72V8.75z" clip-rule="evenodd" />
-            </svg>
-            <span>{downloadingPdf ? "Generating PDF…" : "Export PDF"}</span>
-          </button>
+          <!-- 1-Click Export PDF Button & Saved Notification -->
+          {#if savedPdfPath}
+            <div class="flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono bg-[var(--surface-card)] text-[var(--ok)] border border-[var(--ok)]/30">
+              <svg class="w-3 h-3 text-[var(--ok)] shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
+              </svg>
+              <span>Saved to ~/Downloads</span>
+              <button
+                type="button"
+                onclick={handleOpenPdf}
+                disabled={openingPdf}
+                class="ml-1 text-[var(--accent)] hover:underline font-semibold cursor-pointer"
+                title="Open in system PDF reader (Evince)"
+              >
+                [{openingPdf ? "Opening…" : "Open"}]
+              </button>
+            </div>
+          {:else}
+            <button
+              type="button"
+              onclick={handleDownloadPdf}
+              disabled={downloadingPdf}
+              class="px-2.5 py-0.5 rounded text-[10px] font-semibold bg-[var(--surface-card)] hover:bg-[var(--line)] text-[var(--accent)] border border-[var(--accent)]/30 hover:border-[var(--accent)]/60 transition-all cursor-pointer flex items-center gap-1 active:scale-95 disabled:opacity-50"
+              title="Export publication PDF to ~/Downloads"
+            >
+              <svg class="w-3 h-3 text-[var(--accent)]" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M4.5 2A1.5 1.5 0 003 3.5v13A1.5 1.5 0 004.5 18h11a1.5 1.5 0 001.5-1.5V7.621a1.5 1.5 0 00-.44-1.06l-4.12-4.122A1.5 1.5 0 0011.378 2H4.5zm4.75 6.75a.75.75 0 011.5 0v3.94l1.72-1.72a.75.75 0 111.06 1.06l-3 3a.75.75 0 01-1.06 0l-3-3a.75.75 0 111.06-1.06l1.72 1.72V8.75z" clip-rule="evenodd" />
+              </svg>
+              <span>{downloadingPdf ? "Exporting PDF…" : "Export PDF"}</span>
+            </button>
+          {/if}
         </div>
       </div>
     {/if}

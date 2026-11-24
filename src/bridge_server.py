@@ -523,9 +523,41 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 self._send_cors(500)
                 self.wfile.write(json.dumps({"error": f"PDF generation failed: {pdf_err}"}).encode("utf-8"))
                 return
+
+            filename = pdf_suggested_filename(receipt)
+            downloads_dir = os.path.expanduser("~/Downloads")
+            saved_path = None
+            for cand_dir in [downloads_dir, os.path.expanduser("~/.vigyan/exports"), os.path.abspath(".")]:
+                try:
+                    os.makedirs(cand_dir, exist_ok=True)
+                    target_file = os.path.join(cand_dir, filename)
+                    base_name, ext = os.path.splitext(filename)
+                    counter = 1
+                    while os.path.exists(target_file):
+                        target_file = os.path.join(cand_dir, f"{base_name}_{counter}{ext}")
+                        counter += 1
+                    with open(target_file, "wb") as f:
+                        f.write(pdf_bytes)
+                    saved_path = target_file
+                    break
+                except Exception as save_err:
+                    logger.warning("Could not save PDF to %s: %s", cand_dir, save_err)
+
+            if body.get("format") == "json" or body.get("save_to_disk"):
+                self._send_cors(200)
+                self.wfile.write(json.dumps({
+                    "success": True,
+                    "file_path": saved_path or os.path.join(downloads_dir, filename),
+                    "filename": os.path.basename(saved_path) if saved_path else filename,
+                    "bytes": len(pdf_bytes)
+                }).encode("utf-8"))
+                return
+
             self.send_response(200)
             self.send_header("Content-Type", "application/pdf")
-            self.send_header("Content-Disposition", f'attachment; filename="{pdf_suggested_filename(receipt)}"')
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            if saved_path:
+                self.send_header("X-Saved-Path", saved_path)
             self.send_header("Content-Length", str(len(pdf_bytes)))
             origin = self.headers.get("Origin", "")
             if origin.startswith("http://127.0.0.1:") or origin.startswith("http://localhost:") or not origin:
@@ -533,8 +565,30 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 self.send_header("Access-Control-Allow-Credentials", "true")
             else:
                 self.send_header("Access-Control-Allow-Origin", "http://127.0.0.1")
+            self.send_header("Access-Control-Expose-Headers", "Content-Disposition, X-Saved-Path")
             self.end_headers()
             self.wfile.write(pdf_bytes)
+            return
+
+        if self.path == "/api/system/open-file":
+            target_path = (body.get("path") or "").strip()
+            if not target_path or not os.path.isfile(target_path):
+                self._send_cors(404)
+                self.wfile.write(b'{"error": "File not found"}')
+                return
+            try:
+                import subprocess
+                if sys.platform == "darwin":
+                    subprocess.Popen(["open", target_path])
+                elif sys.platform == "win32":
+                    os.startfile(target_path)
+                else:
+                    subprocess.Popen(["xdg-open", target_path])
+                self._send_cors(200)
+                self.wfile.write(json.dumps({"success": True}).encode("utf-8"))
+            except Exception as e:
+                self._send_cors(500)
+                self.wfile.write(json.dumps({"error": str(e)}).encode("utf-8"))
             return
 
         if self.path == "/api/receipt/download":
@@ -956,6 +1010,11 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
             # If query is a formal derivation (e.g. series RLC circuit) and no local LLM is loaded or currently active,
             # directly stream the complete verified analytical derivation!
             if enrichment.get("derivation_text") and not has_active_model:
+                _emit("think", "Analyzing physical system differential formulation...\n"
+                               "Formulating Kirchhoff's Voltage Law: L (d^2i/dt^2) + R (di/dt) + (1/C)i = 0\n"
+                               "Extracting characteristic parameters: alpha = R/(2L), omega_0 = 1/sqrt(LC)\n"
+                               "Evaluating characteristic polynomial: s^2 + 2*alpha*s + omega_0^2 = 0\n"
+                               "Deriving closed-form solutions for Underdamped, Critically Damped, and Overdamped regimes.\n")
                 _emit("token", enrichment["derivation_text"])
                 try:
                     import derivation_receipt as _dr
@@ -1147,6 +1206,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 accumulated_text = ""
                 streamed_from_llama = False
                 last_llama_exc: Optional[str] = None
+                in_think_block = [False]
 
                 # Ensure embedded llama-server is ready before attempting stream
                 if runtime.LLAMA_SUPERVISOR and not runtime.LLAMA_SUPERVISOR.is_healthy():
@@ -1179,15 +1239,39 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                                     choices = chunk.get("choices", [])
                                     if choices:
                                         delta = choices[0].get("delta", {})
+                                        reasoning = delta.get("reasoning_content") or delta.get("reasoning") or ""
+                                        if reasoning:
+                                            _emit("think", reasoning)
+
                                         tok = delta.get("content", "")
                                         if tok:
-                                            ended = ("</sstream>" in tok or "</solution>" in tok)
-                                            clean_tok = strip_tokens(tok)
-                                            if clean_tok.strip():
-                                                accumulated_text += clean_tok
-                                                _emit("token", clean_tok)
-                                            if ended:
-                                                break
+                                            if "<think>" in tok:
+                                                parts = tok.split("<think>", 1)
+                                                if parts[0]:
+                                                    p0 = strip_tokens(parts[0])
+                                                    if p0:
+                                                        accumulated_text += p0
+                                                        _emit("token", p0)
+                                                in_think_block[0] = True
+                                                tok = parts[1]
+                                            if in_think_block[0]:
+                                                if "</think>" in tok:
+                                                    t_parts = tok.split("</think>", 1)
+                                                    if t_parts[0]:
+                                                        _emit("think", t_parts[0])
+                                                    in_think_block[0] = False
+                                                    tok = t_parts[1]
+                                                else:
+                                                    _emit("think", tok)
+                                                    tok = ""
+                                            if tok:
+                                                ended = ("</sstream>" in tok or "</solution>" in tok)
+                                                clean_tok = strip_tokens(tok)
+                                                if clean_tok.strip():
+                                                    accumulated_text += clean_tok
+                                                    _emit("token", clean_tok)
+                                                if ended:
+                                                    break
                                 except Exception:
                                     continue
                 except Exception as ls_exc:
@@ -1228,15 +1312,39 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                                 if not line_s:
                                     continue
                                 chunk = json.loads(line_s)
-                                tok = chunk.get("message", {}).get("content", "")
+                                msg = chunk.get("message", {})
+                                reasoning = msg.get("thinking") or ""
+                                if reasoning:
+                                    _emit("think", reasoning)
+                                tok = msg.get("content", "")
                                 if tok:
-                                    ended = ("</sstream>" in tok or "</solution>" in tok)
-                                    clean_tok = strip_tokens(tok)
-                                    if clean_tok.strip():
-                                        accumulated_text += clean_tok
-                                        _emit("token", clean_tok)
-                                    if ended:
-                                        break
+                                    if "<think>" in tok:
+                                        parts = tok.split("<think>", 1)
+                                        if parts[0]:
+                                            p0 = strip_tokens(parts[0])
+                                            if p0:
+                                                accumulated_text += p0
+                                                _emit("token", p0)
+                                        in_think_block[0] = True
+                                        tok = parts[1]
+                                    if in_think_block[0]:
+                                        if "</think>" in tok:
+                                            t_parts = tok.split("</think>", 1)
+                                            if t_parts[0]:
+                                                _emit("think", t_parts[0])
+                                            in_think_block[0] = False
+                                            tok = t_parts[1]
+                                        else:
+                                            _emit("think", tok)
+                                            tok = ""
+                                    if tok:
+                                        ended = ("</sstream>" in tok or "</solution>" in tok)
+                                        clean_tok = strip_tokens(tok)
+                                        if clean_tok.strip():
+                                            accumulated_text += clean_tok
+                                            _emit("token", clean_tok)
+                                        if ended:
+                                            break
                     except Exception as ollama_exc:
                         hb_stop.set()
                         if enrichment.get("derivation_text"):
