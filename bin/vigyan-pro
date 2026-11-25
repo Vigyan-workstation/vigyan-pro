@@ -24,8 +24,9 @@ elif [ -x "$(command -v python3)" ]; then
     PYTHON_BIN="$(command -v python3)"
 fi
 
-# Export system and venv paths to PYTHONPATH so Gtk/WebKit2 and STEM modules coexist
-for _sp in /usr/lib*/python3*/site-packages /usr/lib*/python3/dist-packages "$HOME/.venv-rag/lib/python"*/site-packages; do
+# Export matching Python ABI site-packages so Gtk/WebKit2 and STEM modules coexist cleanly
+PY_ABI="$("$PYTHON_BIN" -c 'import sys; print(f"python{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || echo "python3")"
+for _sp in "/usr/lib/$PY_ABI/site-packages" "/usr/lib64/$PY_ABI/site-packages" /usr/lib*/python3/dist-packages "$HOME/.venv-rag/lib/$PY_ABI/site-packages"; do
     if [ -d "$_sp" ]; then
         export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$_sp"
     fi

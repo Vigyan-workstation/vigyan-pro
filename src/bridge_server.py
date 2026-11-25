@@ -167,11 +167,27 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
             token = qs.get("token", [""])[0]
         return bool(token and hmac.compare_digest(token, _SESSION_TOKEN))
 
+    @staticmethod
+    def _is_allowed_origin(origin: str) -> bool:
+        if not origin:
+            return True
+        return (
+            origin.startswith("http://127.0.0.1:")
+            or origin.startswith("http://localhost:")
+            or origin in (
+                "http://127.0.0.1",
+                "http://localhost",
+                "tauri://localhost",
+                "http://tauri.localhost",
+                "https://tauri.localhost",
+            )
+        )
+
     def _send_cors(self, status=200, content_type="application/json"):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         origin = self.headers.get("Origin", "")
-        if origin.startswith("http://127.0.0.1:") or origin.startswith("http://localhost:") or not origin:
+        if self._is_allowed_origin(origin):
             self.send_header("Access-Control-Allow-Origin", origin if origin else "http://127.0.0.1")
             self.send_header("Access-Control-Allow-Credentials", "true")
         else:
@@ -700,7 +716,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                     "size_bytes": body.get("size_bytes", 1_400_000_000)
                 }
             res = _DOWNLOAD_MGR.start_download(target_item)
-            self._send_cors(200)
+            self._send_cors(200 if res.get("success", True) else 400)
             self.wfile.write(json.dumps(res).encode("utf-8"))
             return
 

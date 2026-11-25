@@ -14,6 +14,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import platform
@@ -173,21 +174,78 @@ def detect_hardware_profile() -> dict:
     }
 
 
+def _probe_llama_server_binary(bin_path: str) -> bool:
+    """Verify a llama-server binary launches cleanly (--version) with sibling shared libs."""
+    if not bin_path or not os.path.isfile(bin_path):
+        return False
+    if sys.platform != "win32" and not os.access(bin_path, os.X_OK):
+        return False
+    env = os.environ.copy()
+    bin_dir = os.path.dirname(os.path.realpath(bin_path))
+    if sys.platform == "win32":
+        env["PATH"] = f"{bin_dir};{env.get('PATH', '')}"
+    elif sys.platform == "darwin":
+        env["DYLD_LIBRARY_PATH"] = f"{bin_dir}:{env.get('DYLD_LIBRARY_PATH', '')}"
+    else:
+        env["LD_LIBRARY_PATH"] = f"{bin_dir}:{env.get('LD_LIBRARY_PATH', '')}"
+    env["GGML_BACKEND_PATH"] = bin_dir
+    kwargs: dict = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "env": env, "timeout": 3.0}
+    if sys.platform == "win32":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    try:
+        res = subprocess.run([bin_path, "--version"], **kwargs)
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
+def _bundled_resource_roots() -> list[str]:
+    """Return candidate roots for PyInstaller _MEIPASS, executable dir, and Tauri resources."""
+    roots: list[str] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        roots.append(os.path.abspath(meipass))
+    if getattr(sys, "frozen", False):
+        exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+        roots.extend([exe_dir, os.path.dirname(exe_dir)])
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    roots.extend([base_dir, os.path.abspath(os.path.join(base_dir, ".."))])
+    return roots
+
+
 def find_llama_server_binary() -> Optional[str]:
     """Discover pre-compiled llama-server (or llama-server.exe) in priority order:
 
     1. LLAMA_SERVER_BIN environment variable
-    2. bin/ (relative to script or project root)
-    3. ~/.local/bin/llama-server
-    4. ~/.vigyan/bin/llama-server
-    5. /opt/vigyan-pro/bin/llama-server
-    6. System PATH
+    2. Bundled llama-backends/<backend>/ (with --version health probe + CPU fallback)
+    3. bin/ (relative to script or project root)
+    4. ~/.local/bin/llama-server
+    5. ~/.vigyan/bin/llama-server
+    6. /opt/vigyan-pro/bin/llama-server
+    7. System PATH
     """
     env_override = os.environ.get("LLAMA_SERVER_BIN")
     if env_override:
         cand = os.path.expanduser(env_override)
         if os.path.isfile(cand) and (sys.platform == "win32" or os.access(cand, os.X_OK)):
             return os.path.abspath(cand)
+
+    binary_names = ["llama-server.exe", "llama-server"] if sys.platform == "win32" else ["llama-server"]
+
+    # Check bundled multi-backend directory first (Tauri / PyInstaller sidecar)
+    hw = detect_hardware_profile()
+    preferred_backend = hw.get("gpu_backend", "cpu")
+    backend_order = [preferred_backend] if preferred_backend == "cpu" else [preferred_backend, "vulkan", "cpu"]
+    seen_backends: set[str] = set()
+    for root in _bundled_resource_roots():
+        for backend in backend_order:
+            if backend in seen_backends:
+                continue
+            seen_backends.add(backend)
+            for b in binary_names:
+                cand = os.path.join(root, "llama-backends", backend, b)
+                if os.path.isfile(cand) and _probe_llama_server_binary(cand):
+                    return os.path.abspath(cand)
 
     base_dir = os.path.dirname(os.path.abspath(__file__))
     project_root = os.path.abspath(os.path.join(base_dir, ".."))
@@ -203,8 +261,6 @@ def find_llama_server_binary() -> Optional[str]:
         "/usr/local/bin",
         "/usr/bin",
     ]
-
-    binary_names = ["llama-server.exe", "llama-server"] if sys.platform == "win32" else ["llama-server"]
 
     for d in search_dirs:
         for b in binary_names:
@@ -237,13 +293,13 @@ def auto_provision_llama_server() -> Optional[str]:
 
     hw = detect_hardware_profile()
     backend = hw.get("gpu_backend", "cpu")
-    tag = "b12411"
+    tag = "b12721"
     base = f"https://github.com/ggml-org/llama.cpp/releases/download/{tag}"
 
     candidate_urls: list[tuple[str, bool]] = []
     if is_win:
         if backend == "cuda":
-            candidate_urls.append((f"{base}/llama-{tag}-bin-win-cuda-12.4-x64.zip", True))
+            candidate_urls.append((f"{base}/llama-{tag}-bin-win-cuda-12.8-x64.zip", True))
         elif backend == "vulkan":
             candidate_urls.append((f"{base}/llama-{tag}-bin-win-vulkan-x64.zip", True))
         candidate_urls.append((f"{base}/llama-{tag}-bin-win-cpu-x64.zip", True))
@@ -487,6 +543,7 @@ class LlamaServerSupervisor:
         self._restarts = 0
         self._job: Optional[int] = None  # Windows Job Object handle
         self._process: Optional[subprocess.Popen[bytes]] = None
+        self._swap_lock = threading.RLock()
 
     @property
     def host(self) -> str:
@@ -632,66 +689,67 @@ class LlamaServerSupervisor:
 
         Returns True if a new process was spawned, False otherwise.
         """
-        if self.owns_process:
-            return False
-        if self.is_healthy():
-            logger.info("llama-server is already healthy on %s:%s", self._host, self._port)
-            return False
+        with self._swap_lock:
+            if self.owns_process:
+                return False
+            if self.is_healthy():
+                logger.info("llama-server is already healthy on %s:%s", self._host, self._port)
+                return False
 
-        # Ensure target port is released before spawning to avoid EADDRINUSE collisions
-        deadline = time.monotonic() + 1.5
-        while time.monotonic() < deadline:
-            try:
-                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-                    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                    s.bind((self._host, self._port))
-                    break
-            except OSError:
-                time.sleep(0.05)
+            # Ensure target port is released before spawning to avoid EADDRINUSE collisions
+            deadline = time.monotonic() + 1.5
+            while time.monotonic() < deadline:
+                try:
+                    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                        s.bind((self._host, self._port))
+                        break
+                except OSError:
+                    time.sleep(0.05)
 
-        command = self.build_command()
-        if self._die_with_parent:
-            command = _with_parent_death_signal(command)
+            command = self.build_command()
+            if self._die_with_parent:
+                command = _with_parent_death_signal(command)
 
-        child_env = os.environ.copy()
-        if self._extra_env:
-            child_env.update(self._extra_env)
+            child_env = os.environ.copy()
+            if self._extra_env:
+                child_env.update(self._extra_env)
 
-        # Ensure companion shared libraries and DLLs are discoverable
-        real_bin = self.server_bin
-        if real_bin:
-            bin_dir = os.path.dirname(os.path.realpath(real_bin))
+            # Ensure companion shared libraries and DLLs are discoverable
+            real_bin = self.server_bin
+            if real_bin:
+                bin_dir = os.path.dirname(os.path.realpath(real_bin))
+                if sys.platform == "win32":
+                    cur_p = child_env.get("PATH", "")
+                    child_env["PATH"] = f"{bin_dir};{cur_p}" if cur_p else bin_dir
+                elif sys.platform == "darwin":
+                    cur_dy = child_env.get("DYLD_LIBRARY_PATH", "")
+                    child_env["DYLD_LIBRARY_PATH"] = f"{bin_dir}:{cur_dy}" if cur_dy else bin_dir
+                else:
+                    cur_ld = child_env.get("LD_LIBRARY_PATH", "")
+                    child_env["LD_LIBRARY_PATH"] = f"{bin_dir}:{cur_ld}" if cur_ld else bin_dir
+                child_env["GGML_BACKEND_PATH"] = bin_dir
+
+            preexec = _linux_preexec if (self._die_with_parent and sys.platform.startswith("linux")) else None
+            creationflags = 0
             if sys.platform == "win32":
-                cur_p = child_env.get("PATH", "")
-                child_env["PATH"] = f"{bin_dir};{cur_p}" if cur_p else bin_dir
-            elif sys.platform == "darwin":
-                cur_dy = child_env.get("DYLD_LIBRARY_PATH", "")
-                child_env["DYLD_LIBRARY_PATH"] = f"{bin_dir}:{cur_dy}" if cur_dy else bin_dir
-            else:
-                cur_ld = child_env.get("LD_LIBRARY_PATH", "")
-                child_env["LD_LIBRARY_PATH"] = f"{bin_dir}:{cur_ld}" if cur_ld else bin_dir
-            child_env["GGML_BACKEND_PATH"] = bin_dir
+                CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+                BELOW_NORMAL_PRIORITY_CLASS = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0x00004000)
+                creationflags = CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS
 
-        preexec = _linux_preexec if (self._die_with_parent and sys.platform.startswith("linux")) else None
-        creationflags = 0
-        if sys.platform == "win32":
-            CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-            BELOW_NORMAL_PRIORITY_CLASS = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0x00004000)
-            creationflags = CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS
+            self._process = subprocess.Popen(
+                command,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=child_env,
+                preexec_fn=preexec,
+                creationflags=creationflags,
+            )
 
-        self._process = subprocess.Popen(
-            command,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env=child_env,
-            preexec_fn=preexec,
-            creationflags=creationflags,
-        )
+            if self._die_with_parent and sys.platform == "win32":
+                self._attach_to_job(self._process)
 
-        if self._die_with_parent and sys.platform == "win32":
-            self._attach_to_job(self._process)
-
-        return True
+            return True
 
     def _attach_to_job(self, process: subprocess.Popen[bytes]) -> None:
         """Windows Job Object integration to prevent orphaned processes."""
@@ -717,64 +775,66 @@ class LlamaServerSupervisor:
 
     def check(self) -> bool:
         """Check process status; if dead unexpectedly, restart up to max_restarts."""
-        process = self._process
-        if process is None or process.poll() is None:
+        with self._swap_lock:
+            process = self._process
+            if process is None or process.poll() is None:
+                return False
+
+            return_code = process.returncode
+            self._process = None  # poll() reaped the dead process
+
+            if return_code in (-9, 137):
+                logger.warning("llama-server exited with signal %s (SIGKILL / OOM).", return_code)
+
+            if self._restarts >= self._max_restarts:
+                logger.error("llama-server exited again; giving up after %d restarts", self._restarts)
+                return False
+
+            if self.start():
+                self._restarts += 1
+                logger.warning("llama-server exited unexpectedly; restarted (%d)", self._restarts)
+                return True
             return False
-
-        return_code = process.returncode
-        self._process = None  # poll() reaped the dead process
-
-        if return_code in (-9, 137):
-            logger.warning("llama-server exited with signal %s (SIGKILL / OOM).", return_code)
-
-        if self._restarts >= self._max_restarts:
-            logger.error("llama-server exited again; giving up after %d restarts", self._restarts)
-            return False
-
-        if self.start():
-            self._restarts += 1
-            logger.warning("llama-server exited unexpectedly; restarted (%d)", self._restarts)
-            return True
-        return False
 
     def stop(self) -> None:
         """Terminate the supervised process and cleanly reap it."""
-        process = self._process
-        if process is None:
-            self._close_job()
-            return
+        with self._swap_lock:
+            process = self._process
+            if process is None:
+                self._close_job()
+                return
 
-        if process.poll() is None:
-            if sys.platform != "win32":
-                try:
-                    pgid = os.getpgid(process.pid)
-                    if pgid == process.pid and pgid != os.getpgrp():
-                        os.killpg(pgid, signal.SIGTERM)
-                    else:
-                        process.terminate()
-                except Exception:
-                    process.terminate()
-            else:
-                process.terminate()
-
-            try:
-                process.wait(timeout=self._stop_timeout)
-            except subprocess.TimeoutExpired:
+            if process.poll() is None:
                 if sys.platform != "win32":
                     try:
                         pgid = os.getpgid(process.pid)
                         if pgid == process.pid and pgid != os.getpgrp():
-                            os.killpg(pgid, signal.SIGKILL)
+                            os.killpg(pgid, signal.SIGTERM)
                         else:
-                            process.kill()
+                            process.terminate()
                     except Exception:
-                        process.kill()
+                        process.terminate()
                 else:
-                    process.kill()
-                process.wait()
+                    process.terminate()
 
-        self._process = None
-        self._close_job()
+                try:
+                    process.wait(timeout=self._stop_timeout)
+                except subprocess.TimeoutExpired:
+                    if sys.platform != "win32":
+                        try:
+                            pgid = os.getpgid(process.pid)
+                            if pgid == process.pid and pgid != os.getpgrp():
+                                os.killpg(pgid, signal.SIGKILL)
+                            else:
+                                process.kill()
+                        except Exception:
+                            process.kill()
+                    else:
+                        process.kill()
+                    process.wait()
+
+            self._process = None
+            self._close_job()
 
     def is_alive(self) -> bool:
         """True while child process is alive and active."""
@@ -815,57 +875,57 @@ class LlamaServerSupervisor:
         return size_gb * 1.5
 
     def swap_model(self, new_model_path: str, ctx_size: Optional[int] = None) -> bool:
-        """Hot-swap the active model by restarting llama-server (<400ms via mmap).
+        """Hot-swap the active model by stopping the old llama-server first (1 model at a time).
 
         Re-tunes thread count, context size, and GPU layer offload for the target model.
         Includes Memory Sentinel safety check to prevent host OOM lockups.
         Returns False when the Sentinel blocked the swap (no restart performed).
         """
-        target = os.path.abspath(os.path.expanduser(new_model_path))
-        if not os.path.isfile(target):
-            raise FileNotFoundError(f"GGUF model weights not found at: {target}")
+        with self._swap_lock:
+            target = os.path.abspath(os.path.expanduser(new_model_path))
+            if not os.path.isfile(target):
+                raise FileNotFoundError(f"GGUF model weights not found at: {target}")
 
-        # Memory Sentinel Check: protect low-RAM hosts from OOM lockups.
-        # Gate on estimated requirement (catalog ram_required_gb, else 1.5x
-        # file size) versus projected available RAM (accounting for memory reclaimed from old process).
-        try:
-            size_gb = os.path.getsize(target) / (1024 ** 3)
-            avail_ram = get_available_memory_gb()
-            reclaimable_ram = 0.0
+            # Always unload any running model first so two models never coexist in RAM
+            old_reclaimable = 0.0
             if self._process is not None and self._process.poll() is None:
                 try:
                     import psutil
-                    reclaimable_ram = psutil.Process(self._process.pid).memory_info().rss / (1024 ** 3)
+                    old_reclaimable = psutil.Process(self._process.pid).memory_info().rss / (1024 ** 3)
                 except Exception:
-                    reclaimable_ram = size_gb * 0.85
+                    old_reclaimable = 0.0
+                self.stop()
 
-            req_ram = self._catalog_ram_required(target, size_gb)
-            projected_avail = avail_ram + reclaimable_ram
-            if req_ram > projected_avail * 0.90:
-                logger.warning(
-                    "Memory Sentinel blocked swap: %s needs ~%.2f GB RAM, projected available is %.2f GB.",
-                    os.path.basename(target), req_ram, projected_avail
-                )
-                return False
-        except Exception:
-            pass
+            # Memory Sentinel Check: protect low-RAM hosts from OOM lockups.
+            try:
+                size_gb = os.path.getsize(target) / (1024 ** 3)
+                avail_ram = get_available_memory_gb()
+                req_ram = self._catalog_ram_required(target, size_gb)
+                projected_avail = avail_ram + old_reclaimable
+                if req_ram > projected_avail * 0.90:
+                    logger.warning(
+                        "Memory Sentinel blocked swap: %s needs ~%.2f GB RAM, projected available is %.2f GB.",
+                        os.path.basename(target), req_ram, projected_avail
+                    )
+                    return False
+            except Exception:
+                pass
 
-        logger.info("Hot-swapping llama-server to new model weights: %s", target)
-        self.stop()
-        self._model_path = target
-        self._restarts = 0
-        self._mmproj_path = find_mmproj_path(target)
+            logger.info("Hot-swapping llama-server to new model weights: %s", target)
+            self._model_path = target
+            self._restarts = 0
+            self._mmproj_path = find_mmproj_path(target)
 
-        # Apply hardware governor auto-tuning for new model
-        hw = detect_hardware_profile()
-        self._threads = hw["threads"]
-        if ctx_size and int(ctx_size) > 0:
-            self._ctx_size = min(int(ctx_size), self._host_ctx_ceiling(hw))
-        else:
-            self._ctx_size = hw["context_size"]
-        self._ngl = hw["recommended_ngl"]
+            # Apply hardware governor auto-tuning for new model
+            hw = detect_hardware_profile()
+            self._threads = hw["threads"]
+            if ctx_size and int(ctx_size) > 0:
+                self._ctx_size = min(int(ctx_size), self._host_ctx_ceiling(hw))
+            else:
+                self._ctx_size = hw["context_size"]
+            self._ngl = hw["recommended_ngl"]
 
-        started = self.start()
-        if started:
-            self.wait_until_ready(timeout=10.0)
-        return self.is_healthy() or started
+            started = self.start()
+            if started:
+                self.wait_until_ready(timeout=10.0)
+            return self.is_healthy() or started

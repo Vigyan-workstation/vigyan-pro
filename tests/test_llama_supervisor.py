@@ -373,6 +373,13 @@ class TestLlamaServerSupervisor(unittest.TestCase):
             self.assertNotIn("--no-jinja", cmd)
             self.assertNotIn("--chat-template", cmd)
 
+    def test_probe_llama_server_binary_handles_valid_and_missing(self):
+        from llama_supervisor import _probe_llama_server_binary
+
+        self.assertFalse(_probe_llama_server_binary("/nonexistent/llama-server"))
+        # Python binary supports --version cleanly with exit code 0
+        self.assertTrue(_probe_llama_server_binary(sys.executable))
+
 
 if __name__ == "__main__":
     unittest.main()

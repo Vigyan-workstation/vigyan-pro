@@ -32,6 +32,8 @@ PrivilegesRequiredOverridesAllowed=dialog
 ; Output Settings
 OutputDir=..\dist
 OutputBaseFilename=vigyan-pro-setup-v{#MyAppVersion}
+; Uncomment when Azure Trusted Signing / EV Cert SignTool is configured in CI:
+; SignTool=signtool sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 $f
 Compression=lzma2/max
 SolidCompression=yes
 ArchitecturesInstallIn64BitMode=x64compatible

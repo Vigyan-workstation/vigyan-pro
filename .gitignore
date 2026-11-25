@@ -50,3 +50,11 @@ build/
 # Compiled local binaries
 bin/llama-server*
 bin/*.so*
+
+# Tauri & PyInstaller sidecar build artifacts
+src-tauri/target/
+src-tauri/resources/vigyan-bridge/*
+!src-tauri/resources/vigyan-bridge/.gitkeep
+src-tauri/resources/llama-backends/*
+!src-tauri/resources/llama-backends/.gitkeep
+packaging/build/

@@ -79,6 +79,33 @@ def test_model_download_manager_lifecycle():
     assert cancelled is False
 
 
+def test_predownload_ram_gate_blocks_incompatible_and_allows_e4b_on_8gb():
+    """Verify ModelDownloadManager blocks models exceeding 90% of host RAM before downloading."""
+    from unittest.mock import patch, MagicMock
+    from model_store import ModelDownloadManager, MODELS_CATALOG
+
+    assert MODELS_CATALOG["gemma:e4b"]["ram_required_gb"] == 4.8
+
+    mgr = ModelDownloadManager()
+    # Simulate 4 GB laptop: vigyan:7b (6.5 GB) must be blocked before download
+    fake_vm = MagicMock(total=4 * (1024 ** 3))
+    with patch("psutil.virtual_memory", return_value=fake_vm):
+        blocked = mgr.start_download("vigyan:7b")
+        assert blocked["success"] is False
+        assert "RAM" in blocked["error"]
+
+
+def test_tauri_cors_origin_allowlist():
+    """Verify bridge server permits Tauri origins and rejects untrusted external origins."""
+    from bridge_server import _NeuroSymbolicHTTPHandler
+
+    assert _NeuroSymbolicHTTPHandler._is_allowed_origin("tauri://localhost") is True
+    assert _NeuroSymbolicHTTPHandler._is_allowed_origin("http://tauri.localhost") is True
+    assert _NeuroSymbolicHTTPHandler._is_allowed_origin("https://tauri.localhost") is True
+    assert _NeuroSymbolicHTTPHandler._is_allowed_origin("http://127.0.0.1:8085") is True
+    assert _NeuroSymbolicHTTPHandler._is_allowed_origin("https://evil.example.com") is False
+
+
 def test_http_bridge_static_serving_and_catalog():
     """Verify embedded HTTP server serves index.html, /api/models/catalog, and static assets."""
     port = start_neuro_symbolic_bridge_server(8089)

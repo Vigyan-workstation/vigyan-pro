@@ -442,7 +442,7 @@
       {@const isStarting = startingKey === card.key || (dl && dl.status === "starting")}
       {@const isDownloading = dl && (dl.status === "downloading" || dl.status === "starting")}
       {@const isError = dl && dl.status === "error"}
-      {@const isOverRam = card.ramRequiredGb > (hardware.total_ram_gb || 7.0)}
+      {@const isOverRam = card.ramRequiredGb > (hardware.total_ram_gb || 7.0) * 0.9}
 
       <div class="p-4 rounded-[var(--r)] border transition-all duration-200 {card.isActive
         ? 'bg-[var(--surface-card)] border-[var(--accent)] shadow-md'
