@@ -321,24 +321,21 @@
 
       {#if chatStore.messages.length === 0}
         <!-- Pure Minimalist Empty State -->
-        <div class="flex flex-col items-center justify-center min-h-[50vh] text-center gap-4 animate-fade-up select-none">
+        <div class="flex flex-col items-center justify-center min-h-[50vh] text-center gap-5 animate-fade-up select-none">
           <div class="flex flex-col items-center gap-1.5">
-            <h1 class="text-xl font-semibold tracking-tight text-[var(--text)]">Vigyan Workstation</h1>
-            <p class="text-[12px] font-mono text-[var(--text-3)] max-w-sm leading-relaxed">
-              Private local mathematical intelligence · SymPy 1.14 AST
-            </p>
+            <h1 class="text-2xl font-semibold tracking-tight text-[var(--text)]">Vigyan Pro</h1>
           </div>
 
-          <!-- Clean Text Suggestions (No noisy badges) -->
-          <div class="flex flex-col items-center gap-1.5 mt-2 max-w-md w-full px-4">
+          <!-- Clean Text Suggestions -->
+          <div class="flex flex-col items-center gap-2 mt-1 max-w-lg w-full px-4">
             {#each STARTER_PROMPTS as prompt}
               <button
                 type="button"
                 onclick={() => handleStarterClick(prompt)}
-                class="w-full text-left px-3.5 py-2 rounded-[var(--r)] bg-[var(--surface)] hover:bg-[var(--surface-card)] border border-[var(--line-2)] hover:border-[var(--line)] text-xs font-mono text-[var(--text-2)] hover:text-[var(--text)] transition-all cursor-pointer flex items-center justify-between group shadow-xs"
+                class="w-full text-left px-4 py-2.5 rounded-[var(--r)] bg-[var(--surface)] hover:bg-[var(--surface-card)] border border-[var(--line-2)] hover:border-[var(--line)] text-[13.5px] font-mono text-[var(--text-2)] hover:text-[var(--text)] transition-all cursor-pointer flex items-center justify-between group shadow-xs"
               >
                 <span>&gt; {prompt}</span>
-                <span class="text-[10px] text-[var(--accent)] opacity-0 group-hover:opacity-100 transition-opacity">↵</span>
+                <span class="text-xs text-[var(--accent)] opacity-0 group-hover:opacity-100 transition-opacity">↵</span>
               </button>
             {/each}
           </div>
@@ -393,58 +390,58 @@
 
   <!-- Floating Bottom Input Dock -->
   <div
-    class="px-4 pb-4 pt-1 flex-shrink-0 z-20 relative"
+    class="px-5 pb-5 pt-2 flex-shrink-0 z-20 relative"
     role="region"
     aria-label="Chat input dock"
   >
-    <div class="max-w-[720px] mx-auto w-full flex flex-col items-center">
+    <div class="max-w-[800px] mx-auto w-full flex flex-col items-center">
       <!-- Non-Blocking Docked Action Card -->
       <DockedActionBar />
 
       {#if installedCount === 0}
         {#if activeDownload && (activeDownload.status === "downloading" || activeDownload.status === "starting" || activeDownload.status === "paused")}
           <!-- In-Dock Download Progress Deck -->
-          <div class="w-full bg-[var(--surface)] border border-[var(--line)] rounded-[var(--r)] p-4 shadow-md space-y-2.5">
-            <div class="flex items-center justify-between text-xs font-mono">
-              <span class="flex items-center gap-2 {activeDownload.status === 'paused' ? 'text-amber-400' : 'text-[var(--accent)]'} font-medium truncate max-w-[200px]">
+          <div class="w-full bg-[var(--surface)] border border-[var(--line)] rounded-[var(--r)] p-4 shadow-md space-y-3">
+            <div class="flex items-center justify-between text-[13px] font-mono">
+              <span class="flex items-center gap-2 {activeDownload.status === 'paused' ? 'text-amber-400' : 'text-[var(--accent)]'} font-medium truncate max-w-[260px]">
                 {#if activeDownload.status === 'paused'}
-                  <span>⏸ Paused: {activeDownload.name || 'Model'}</span>
+                  <span>⏸ Paused · {activeDownload.name || 'Model'}</span>
                 {:else}
-                  <svg class="w-3.5 h-3.5 animate-spin flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                    <circle cx="12" cy="12" r="10" stroke-width="4" class="opacity-25" />
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                  </svg>
-                  <span class="truncate">Downloading {activeDownload.name || 'Flagship'}…</span>
+                  <span class="w-2.5 h-2.5 rounded-full border-2 border-[var(--accent)] border-t-transparent animate-spin flex-shrink-0"></span>
+                  <span class="truncate">Downloading {activeDownload.name || 'Model'}…</span>
                 {/if}
               </span>
-              <div class="flex items-center gap-2 flex-shrink-0">
-                <span class="text-[var(--text-2)] font-mono text-[11px]">
-                  {activeDownload.progress_pct.toFixed(1)}% ({activeDownload.status === 'paused' ? '0 MB/s' : `${activeDownload.speed_mbps.toFixed(1)} MB/s`})
+              <div class="flex items-center gap-2.5 flex-shrink-0 tabular-nums">
+                <span class="text-[var(--text)] font-semibold">
+                  {activeDownload.progress_pct.toFixed(1)}%
+                </span>
+                <span class="text-[var(--text-3)] text-xs">
+                  {activeDownload.status === 'paused' ? '0.0 MB/s' : `${activeDownload.speed_mbps.toFixed(1)} MB/s`}
                 </span>
                 {#if activeDownload.eta_formatted && activeDownload.status !== 'paused'}
-                  <span class="text-[var(--text-3)] text-[10px] hidden sm:inline">• {activeDownload.eta_formatted}</span>
+                  <span class="text-[var(--text-3)] text-xs hidden sm:inline">· {activeDownload.eta_formatted}</span>
                 {/if}
                 {#if onPauseDownload && (activeDownload.status === 'downloading' || activeDownload.status === 'starting')}
                   <button
                     onclick={() => onPauseDownload && onPauseDownload(activeDownload)}
-                    class="px-2 py-0.5 rounded text-[10px] font-mono bg-[var(--surface-card)] hover:bg-[var(--line)] text-[var(--text-2)] hover:text-[var(--text)] cursor-pointer ml-1"
+                    class="px-2.5 py-1 rounded text-xs font-mono bg-[var(--surface-card)] hover:bg-[var(--line)] text-[var(--text-2)] hover:text-[var(--text)] cursor-pointer"
                     title="Pause download"
                   >
-                    ⏸ Pause
+                    Pause
                   </button>
                 {:else if onResumeDownload && activeDownload.status === 'paused'}
                   <button
                     onclick={() => onResumeDownload && onResumeDownload(activeDownload)}
-                    class="px-2 py-0.5 rounded text-[10px] font-mono bg-[var(--accent)]/15 hover:bg-[var(--accent)]/25 text-[var(--accent)] border border-[var(--accent)]/30 cursor-pointer ml-1"
+                    class="px-2.5 py-1 rounded text-xs font-mono bg-[var(--accent)]/15 hover:bg-[var(--accent)]/25 text-[var(--accent)] border border-[var(--accent)]/30 cursor-pointer"
                     title="Resume download"
                   >
-                    ▶ Resume
+                    Resume
                   </button>
                 {/if}
                 {#if onCancelDownload}
                   <button
                     onclick={() => onCancelDownload && onCancelDownload(activeDownload)}
-                    class="px-2 py-0.5 rounded text-[10px] font-mono bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 cursor-pointer"
+                    class="px-2 py-1 rounded text-xs font-mono bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 cursor-pointer"
                     title="Cancel download"
                   >
                     ✕
@@ -452,43 +449,42 @@
                 {/if}
               </div>
             </div>
-            <div class="w-full h-1.5 bg-[var(--line-2)] rounded-full overflow-hidden border border-[var(--line-2)]">
+            <div class="w-full h-2 bg-[var(--line-2)] rounded-full overflow-hidden border border-[var(--line-2)]">
               <div
-                class="h-full {activeDownload.status === 'paused' ? 'bg-amber-500' : 'bg-[var(--accent)]'} transition-all duration-300"
+                class="h-full transition-all duration-300 {activeDownload.status === 'paused' ? 'bg-amber-500' : 'progress-shimmer'}"
                 style="width: {Math.max(2, Math.min(100, activeDownload.progress_pct))}%;"
               ></div>
             </div>
-            <div class="flex items-center justify-between text-[11px] text-[var(--text-3)] font-mono">
-              <span>Hugging Face: Experimentlab • Automatically unlocks when ready</span>
-              {#if onOpenModels}
-                <button onclick={onOpenModels} class="text-[var(--accent)] hover:underline cursor-pointer text-[10px] font-mono">
-                  View in Manager ›
+            {#if onOpenModels}
+              <div class="flex items-center justify-end text-xs font-mono">
+                <button onclick={onOpenModels} class="text-[var(--accent)] hover:underline cursor-pointer">
+                  Open Models ›
                 </button>
-              {/if}
-            </div>
+              </div>
+            {/if}
           </div>
         {:else}
           <!-- In-Dock Actionable Locked Bar -->
-          <div class="w-full bg-[var(--surface)] border border-[var(--line)] rounded-[var(--r)] px-5 py-3.5 shadow-md flex items-center justify-between gap-4">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse flex-shrink-0"></span>
-              <span class="text-xs text-[var(--text-2)] font-mono truncate">
-                No engine installed yet. Download Flagship model to begin offline computing.
+          <div class="w-full bg-[var(--surface)] border border-[var(--line)] rounded-[var(--r)] px-5 py-4 shadow-md flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse flex-shrink-0"></span>
+              <span class="text-[13.5px] text-[var(--text-2)] font-mono truncate">
+                No model installed yet. Download a model to begin.
               </span>
             </div>
-            <div class="flex items-center gap-2 flex-shrink-0">
+            <div class="flex items-center gap-2.5 flex-shrink-0">
               <button
                 onclick={onStartDownload}
-                class="px-4 py-1.5 rounded-[var(--r)] text-xs font-mono font-medium bg-[var(--accent)] hover:opacity-90 text-white shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
+                class="px-4 py-2 rounded-[var(--r)] text-[13px] font-mono font-medium bg-[var(--accent)] hover:opacity-90 text-white shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
               >
                 <span>Download {recommendedLabel}</span>
               </button>
               {#if onOpenModels}
                 <button
                   onclick={onOpenModels}
-                  class="px-2.5 py-1.5 rounded-[var(--r)] text-xs font-mono text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] transition-all cursor-pointer"
+                  class="px-3 py-2 rounded-[var(--r)] text-[13px] font-mono text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] transition-all cursor-pointer"
                 >
-                  Browse all
+                  Browse
                 </button>
               {/if}
             </div>
@@ -497,43 +493,54 @@
       {:else}
         <!-- Compact Floating Progress Pill above Input if downloading in background -->
         {#if activeDownload && (activeDownload.status === "downloading" || activeDownload.status === "starting" || activeDownload.status === "paused")}
-          <div class="w-full mb-2 bg-[var(--surface)]/90 backdrop-blur-md border border-[var(--line)] rounded-[var(--r)] px-3.5 py-2 flex items-center justify-between gap-3 text-xs font-mono shadow-md">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="w-2 h-2 rounded-full {activeDownload.status === 'paused' ? 'bg-amber-400' : 'bg-[var(--accent)] animate-pulse'} flex-shrink-0"></span>
-              <span class="text-[var(--text)] truncate text-[11px]">
-                {activeDownload.status === 'paused' ? 'Paused' : 'Downloading'} {activeDownload.name || 'Model'}
-              </span>
+          <div class="w-full mb-2.5 bg-[var(--surface)]/95 backdrop-blur-md border border-[var(--line)] rounded-[var(--r)] px-4 py-2.5 flex flex-col gap-2 text-[13px] font-mono shadow-md">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-2 h-2 rounded-full {activeDownload.status === 'paused' ? 'bg-amber-400' : 'bg-[var(--accent)] animate-pulse'} flex-shrink-0"></span>
+                <span class="text-[var(--text)] truncate">
+                  {activeDownload.status === 'paused' ? 'Paused' : 'Downloading'} {activeDownload.name || 'Model'}
+                </span>
+              </div>
+              <div class="flex items-center gap-2.5 flex-shrink-0 tabular-nums">
+                <span class="text-[var(--accent)] font-semibold">
+                  {activeDownload.progress_pct.toFixed(1)}%
+                </span>
+                {#if activeDownload.speed_mbps && activeDownload.status !== 'paused'}
+                  <span class="text-[var(--text-3)] text-xs hidden sm:inline">{activeDownload.speed_mbps.toFixed(1)} MB/s</span>
+                {/if}
+                {#if activeDownload.eta_formatted && activeDownload.status !== 'paused'}
+                  <span class="text-[var(--text-3)] text-xs hidden sm:inline">· {activeDownload.eta_formatted}</span>
+                {/if}
+                {#if onPauseDownload && (activeDownload.status === 'downloading' || activeDownload.status === 'starting')}
+                  <button onclick={() => onPauseDownload && onPauseDownload(activeDownload)} class="px-2 py-0.5 rounded text-xs bg-[var(--surface-card)] hover:bg-[var(--line)] text-[var(--text-2)] cursor-pointer">
+                    ⏸
+                  </button>
+                {:else if onResumeDownload && activeDownload.status === 'paused'}
+                  <button onclick={() => onResumeDownload && onResumeDownload(activeDownload)} class="px-2 py-0.5 rounded text-xs bg-[var(--accent)]/15 hover:bg-[var(--accent)]/25 text-[var(--accent)] cursor-pointer">
+                    ▶
+                  </button>
+                {/if}
+                {#if onCancelDownload}
+                  <button onclick={() => onCancelDownload && onCancelDownload(activeDownload)} class="px-2 py-0.5 rounded text-xs text-rose-400 hover:text-rose-300 cursor-pointer">
+                    ✕
+                  </button>
+                {/if}
+              </div>
             </div>
-            <div class="flex items-center gap-2 flex-shrink-0">
-              <span class="text-[var(--accent)] text-[11px] font-semibold">
-                {activeDownload.progress_pct.toFixed(0)}%
-              </span>
-              {#if activeDownload.eta_formatted && activeDownload.status !== 'paused'}
-                <span class="text-[var(--text-3)] text-[10px] hidden sm:inline">{activeDownload.eta_formatted}</span>
-              {/if}
-              {#if onPauseDownload && (activeDownload.status === 'downloading' || activeDownload.status === 'starting')}
-                <button onclick={() => onPauseDownload && onPauseDownload(activeDownload)} class="px-1.5 py-0.5 rounded text-[10px] bg-[var(--surface-card)] hover:bg-[var(--line)] text-[var(--text-2)] cursor-pointer">
-                  ⏸
-                </button>
-              {:else if onResumeDownload && activeDownload.status === 'paused'}
-                <button onclick={() => onResumeDownload && onResumeDownload(activeDownload)} class="px-1.5 py-0.5 rounded text-[10px] bg-[var(--accent)]/15 hover:bg-[var(--accent)]/25 text-[var(--accent)] cursor-pointer">
-                  ▶
-                </button>
-              {/if}
-              {#if onCancelDownload}
-                <button onclick={() => onCancelDownload && onCancelDownload(activeDownload)} class="px-1.5 py-0.5 rounded text-[10px] text-rose-400 hover:text-rose-300 cursor-pointer">
-                  ✕
-                </button>
-              {/if}
+            <div class="w-full h-1.5 bg-[var(--line-2)] rounded-full overflow-hidden">
+              <div
+                class="h-full transition-all duration-300 {activeDownload.status === 'paused' ? 'bg-amber-500' : 'progress-shimmer'}"
+                style="width: {Math.max(2, Math.min(100, activeDownload.progress_pct))}%;"
+              ></div>
             </div>
           </div>
         {/if}
 
         {#if userScrolledUp && isStreaming}
-          <div class="w-full flex justify-center mb-2">
+          <div class="w-full flex justify-center mb-2.5">
             <button
               onclick={() => { userScrolledUp = false; scrollToBottom(true); }}
-              class="px-3.5 py-1.5 rounded-full bg-[var(--text)] text-[var(--bg)] text-xs font-mono font-medium shadow-2xl flex items-center gap-1.5 hover:opacity-90 transition-all cursor-pointer animate-bounce z-30"
+              class="px-4 py-1.5 rounded-full bg-[var(--text)] text-[var(--bg)] text-[13px] font-mono font-medium shadow-2xl flex items-center gap-1.5 hover:opacity-90 transition-all cursor-pointer animate-bounce z-30"
               title="Jump to latest generation"
             >
               <span>↓ Live output streaming • Jump to bottom</span>
@@ -544,8 +551,8 @@
         <!-- Linear-Grade Expandable Modal Command Bar -->
         <div class="w-full bg-[var(--surface)] border border-[var(--line)] rounded-[var(--r)] shadow-xs focus-within:border-[var(--accent)]/50 focus-within:shadow-md transition-all modal-bar-expand">
           <!-- Textarea Input Area -->
-          <div class="flex items-start gap-2.5 px-3.5 pt-2.5 pb-2">
-            <span class="text-[var(--accent)] font-mono text-[13px] font-bold select-none pt-0.5">&gt;</span>
+          <div class="flex items-start gap-3 px-4 pt-3 pb-2.5">
+            <span class="text-[var(--accent)] font-mono text-[15px] font-bold select-none pt-0.5">&gt;</span>
             <textarea
               bind:this={textareaEl}
               bind:value={input}
@@ -554,9 +561,9 @@
               oninput={autoResize}
               onkeydown={handleKeydown}
               placeholder="Ask a scientific question, evaluate calculus, or type / for tools…"
-              rows={isInputFocused || input.trim() ? 2 : 1}
+              rows={isInputFocused || input.trim() ? 3 : 2}
               disabled={isStreaming}
-              class="flex-1 bg-transparent text-[var(--text)] placeholder-[var(--text-3)] outline-none resize-none leading-relaxed disabled:opacity-50 max-h-36 overflow-y-auto text-[13.5px] font-mono"
+              class="flex-1 bg-transparent text-[var(--text)] placeholder-[var(--text-3)] outline-none resize-none leading-relaxed disabled:opacity-50 max-h-44 overflow-y-auto text-[14.5px] font-mono"
               style="scrollbar-width: none;"
             ></textarea>
 
@@ -564,20 +571,20 @@
               <button
                 type="button"
                 onclick={stop}
-                class="flex-shrink-0 w-7 h-7 rounded-[4px] bg-white/10 hover:bg-white/20 text-[var(--text)] flex items-center justify-center transition-all cursor-pointer"
+                class="flex-shrink-0 w-8 h-8 rounded-[5px] bg-white/10 hover:bg-white/20 text-[var(--text)] flex items-center justify-center transition-all cursor-pointer"
                 title="Halt derivation (Escape)"
               >
-                <span class="w-2.5 h-2.5 bg-white rounded-xs block"></span>
+                <span class="w-3 h-3 bg-white rounded-xs block"></span>
               </button>
             {:else}
               <button
                 type="button"
                 onclick={() => send(input)}
                 disabled={!input.trim()}
-                class="flex-shrink-0 w-7 h-7 rounded-[4px] bg-[var(--accent)] text-white flex items-center justify-center disabled:opacity-20 hover:opacity-90 active:scale-95 transition-all cursor-pointer font-bold shadow-xs"
+                class="flex-shrink-0 w-8 h-8 rounded-[5px] bg-[var(--accent)] text-white flex items-center justify-center disabled:opacity-20 hover:opacity-90 active:scale-95 transition-all cursor-pointer font-bold shadow-xs"
                 title="Send derivation (Enter)"
               >
-                <svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5 translate-y-[-0.5px]">
+                <svg viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4 translate-y-[-0.5px]">
                   <path fill-rule="evenodd" d="M10 17a.75.75 0 01-.75-.75V5.612L5.29 9.77a.75.75 0 01-1.08-1.04l5.25-5.5a.75.75 0 011.08 0l5.25 5.5a.75.75 0 11-1.08 1.04l-3.96-4.158V16.25A.75.75 0 0110 17z" clip-rule="evenodd"/>
                 </svg>
               </button>
@@ -585,8 +592,8 @@
           </div>
 
           <!-- Bottom Action Row: Tools + Keyboard Hints -->
-          <div class="flex items-center justify-between px-3 py-1.5 border-t border-[var(--line-2)] text-[10.5px] font-mono text-[var(--text-3)] select-none">
-            <div class="flex items-center gap-1.5 overflow-x-auto py-0.5" style="scrollbar-width: none;">
+          <div class="flex items-center justify-between px-4 py-2 border-t border-[var(--line-2)] text-[12px] font-mono text-[var(--text-3)] select-none">
+            <div class="flex items-center gap-2 overflow-x-auto py-0.5" style="scrollbar-width: none;">
               {#if isInputFocused || input.includes('/')}
                 {#each [
                   { label: "∫ /int", snippet: "integrate " },
@@ -606,27 +613,23 @@
                         autoResize();
                       }
                     }}
-                    class="px-2 py-0.5 rounded-[4px] bg-white/[0.04] hover:bg-white/[0.08] hover:text-[var(--text)] border border-[var(--line-2)] transition-all cursor-pointer whitespace-nowrap active:scale-95"
+                    class="px-2.5 py-1 rounded-[4px] bg-white/[0.04] hover:bg-white/[0.08] hover:text-[var(--text)] border border-[var(--line-2)] transition-all cursor-pointer whitespace-nowrap active:scale-95"
                     title="Insert {tool.label}"
                   >
                     {tool.label}
                   </button>
                 {/each}
               {:else}
-                <span class="text-[10px] text-[var(--text-3)]">Type <code class="text-[var(--accent)]">/</code> for calculus tools</span>
+                <span class="text-[11.5px] text-[var(--text-3)]">Type <code class="text-[var(--accent)]">/</code> for tools</span>
               {/if}
             </div>
 
             <div class="flex items-center gap-2 flex-shrink-0 pl-2">
-              <span class="border border-[var(--line-2)] px-1.5 py-0.5 rounded text-[9.5px]">↵ to send · ⇧↵ for newline</span>
+              <span class="border border-[var(--line-2)] px-2 py-0.5 rounded text-[11px]">↵ send · ⇧↵ newline</span>
             </div>
           </div>
         </div>
       {/if}
-
-      <div class="w-full mt-1.5 flex items-center justify-end text-[10px] font-mono text-[var(--text-3)] select-none">
-        <span>offline · sympy 1.14 cas</span>
-      </div>
     </div>
   </div>
 

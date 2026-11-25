@@ -104,12 +104,51 @@ cd vigyan-pro-6.0.0
 
 ## 5. Clean Uninstallation
 
-- **Debian / Ubuntu**:
-  ```bash
-  sudo apt remove --purge vigyan-pro && rm -rf ~/.local/share/vigyan-pro
-  ```
-- **Portable Linux / macOS / Windows**:
-  Delete the extracted `vigyan-pro-6.0.0` directory and optionally `~/.vigyan`.
+All model files are stored separately from the app binary. Removing the app does **not** delete downloaded models; follow the per-OS steps below to remove everything cleanly.
+
+### Linux — `.deb` Package
+```bash
+# Remove the app (Tauri .deb registered package)
+sudo apt remove --purge vigyan-pro
+
+# Remove models and app data (optional — frees 3–15 GB)
+rm -rf ~/.local/share/in.experimentlab.vigyanpro
+
+# Remove any dev-install leftovers
+rm -rf ~/.local/share/vigyan-pro-tauri
+rm -f  ~/.local/bin/vigyan-pro
+```
+
+### Linux — AppImage (portable)
+```bash
+# Delete the AppImage binary
+rm -f ~/Downloads/vigyan-pro_6.0.0_amd64.AppImage
+
+# Remove models and app data (optional)
+rm -rf ~/.local/share/in.experimentlab.vigyanpro
+```
+
+### macOS — `.dmg` Installer
+```bash
+# 1. Drag "Vigyan Pro.app" from /Applications to Trash, or:
+sudo rm -rf "/Applications/Vigyan Pro.app"
+
+# 2. Remove models and app support data (optional — frees 3–15 GB)
+rm -rf ~/Library/Application\ Support/in.experimentlab.vigyanpro
+```
+
+### Windows 10 / 11 — `.msi` / NSIS Installer
+```
+1. Open Settings → Apps → Installed Apps
+2. Search "Vigyan Pro" → click Uninstall
+   (or via Control Panel → Programs → Uninstall a program)
+
+3. To remove model files (optional — frees 3–15 GB):
+   - Open File Explorer → %APPDATA%\in.experimentlab.vigyanpro
+   - Delete the entire folder
+```
+
+> **Note**: Model weights (`.gguf` files) are never bundled with the installer — they are downloaded on first use by the Model Vault. Removing the app leaves models on disk so you can reinstall later and resume without re-downloading. Delete the data folder above only if you want to reclaim disk space.
 
 ---
 

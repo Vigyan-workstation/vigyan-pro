@@ -18,6 +18,6 @@ for _var in ("no_proxy", "NO_PROXY"):
 
 LLAMA_SUPERVISOR = None  # injected by launch_desktop after instantiation
 
-# Sovereign session security token (ephemeral, single-session only)
-_SESSION_TOKEN = secrets.token_hex(32)
+# Sovereign session security token (ephemeral, single-session only; Tauri host may seed via env)
+_SESSION_TOKEN = os.environ.get("VIGYAN_SESSION_TOKEN") or secrets.token_hex(32)
 

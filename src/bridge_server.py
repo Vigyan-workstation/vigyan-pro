@@ -167,11 +167,29 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
             token = qs.get("token", [""])[0]
         return bool(token and hmac.compare_digest(token, _SESSION_TOKEN))
 
+    @staticmethod
+    def _is_allowed_origin(origin: str) -> bool:
+        if not origin:
+            return True
+        return (
+            origin.startswith("http://127.0.0.1:")
+            or origin.startswith("http://localhost:")
+            or origin in (
+                "http://127.0.0.1",
+                "http://localhost",
+                "tauri://localhost",
+                "http://tauri.localhost",
+                "https://tauri.localhost",
+            )
+        )
+
     def _send_cors(self, status=200, content_type="application/json"):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
         origin = self.headers.get("Origin", "")
-        if origin.startswith("http://127.0.0.1:") or origin.startswith("http://localhost:") or not origin:
+        if self._is_allowed_origin(origin):
             self.send_header("Access-Control-Allow-Origin", origin if origin else "http://127.0.0.1")
             self.send_header("Access-Control-Allow-Credentials", "true")
         else:
@@ -417,8 +435,17 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 self.wfile.write(b'{"error":"Forbidden: Invalid or missing X-Vigyan-Token"}')
                 return
 
-        # DoS Protection: Limit payload length to 5 MB
-        length = int(self.headers.get("Content-Length", "0"))
+        # DoS Protection: Limit payload length to 5 MB and reject negative/malformed Content-Length
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self._send_cors(400)
+            self.wfile.write(b'{"error":"Bad Request: Invalid Content-Length"}')
+            return
+        if length < 0:
+            self._send_cors(400)
+            self.wfile.write(b'{"error":"Bad Request: Negative Content-Length"}')
+            return
         if length > 5 * 1024 * 1024:
             self._send_cors(413)
             self.wfile.write(b'{"error":"Payload Too Large: maximum allowed body size is 5 MB"}')
@@ -700,7 +727,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                     "size_bytes": body.get("size_bytes", 1_400_000_000)
                 }
             res = _DOWNLOAD_MGR.start_download(target_item)
-            self._send_cors(200)
+            self._send_cors(200 if res.get("success", True) else 400)
             self.wfile.write(json.dumps(res).encode("utf-8"))
             return
 

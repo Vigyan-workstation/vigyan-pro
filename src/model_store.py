@@ -57,7 +57,7 @@ SOVEREIGN_PRODUCTION_MODELS = [
         "dest_filename": "gemma-4-E4B_q4_0-it.gguf",
         "size_bytes": 5154941280,
         "size_formatted": "5.15 GB",
-        "ram_required_gb": 6.0,
+        "ram_required_gb": 4.8,
         "ctx_size": 131072,
         "domain": "Daily Engineering, Calculus & Multi-Step Scientific Derivations",
         "hf_url": "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/main/gemma-4-E4B_q4_0-it.gguf?download=true",
@@ -239,6 +239,33 @@ class ModelDownloadManager:
         if hf_host not in allowed_hosts:
             logger.warning("Rejected model download from untrusted host: %s", hf_host)
             return {"success": False, "error": f"Download host not allowed: {hf_host}"}
+
+        # Hardware & Disk Pre-Download Gate: block models that cannot run on this machine
+        req_ram = float(item.get("ram_required_gb") or 0.0)
+        if req_ram > 0:
+            try:
+                import psutil as _ps
+                total_ram_gb = round(_ps.virtual_memory().total / (1024 ** 3), 2)
+                if req_ram > total_ram_gb * 0.90:
+                    return {
+                        "success": False,
+                        "error": f"Requires {req_ram:.1f} GB RAM (system has {total_ram_gb:.1f} GB). Choose Gemma 4 E2B instead.",
+                    }
+            except Exception:
+                pass
+
+        target_dir_check = os.path.expanduser("~/.vigyan/models")
+        os.makedirs(target_dir_check, exist_ok=True)
+        total_req_bytes = int(item.get("size_bytes", 1_400_000_000))
+        try:
+            free_bytes = shutil.disk_usage(target_dir_check).free
+            if free_bytes < total_req_bytes + 512_000_000:
+                return {
+                    "success": False,
+                    "error": f"Insufficient disk space ({free_bytes / (1024 ** 3):.1f} GB free, needs {(total_req_bytes + 512_000_000) / (1024 ** 3):.1f} GB).",
+                }
+        except Exception:
+            pass
 
         with self._lock:
             existing_dl = self.active_downloads.get(tag, {})

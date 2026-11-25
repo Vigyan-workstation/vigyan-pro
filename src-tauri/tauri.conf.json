@@ -1,0 +1,69 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Vigyan Pro",
+  "version": "6.0.0",
+  "identifier": "in.experimentlab.vigyanpro",
+  "build": {
+    "beforeDevCommand": "cd ../frontend && bun run dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "cd ../frontend && bun run build",
+    "frontendDist": "../src/dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self' 'unsafe-inline' data: blob: http://127.0.0.1:* http://localhost:* http://tauri.localhost https://tauri.localhost tauri://localhost; connect-src 'self' http://127.0.0.1:* http://localhost:* http://tauri.localhost https://tauri.localhost tauri://localhost; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none';"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "../assets/icons/vigyan-pro-64.png",
+      "../assets/icons/vigyan-pro-128.png",
+      "../assets/icons/vigyan-pro-256.png",
+      "../assets/icons/vigyan-pro.ico",
+      "../assets/icons/AppIcon.icns"
+    ],
+    "resources": [
+      "resources/vigyan-bridge",
+      "resources/llama-backends"
+    ],
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libssl3",
+          "libglib2.0-0",
+          "libgtk-3-0"
+        ],
+        "files": {}
+      },
+      "appimage": {
+        "bundleMediaFramework": true
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "entitlements": null,
+      "exceptionDomain": "",
+      "frameworks": [],
+      "providerShortName": null,
+      "signingIdentity": null
+    },
+    "windows": {
+      "digestAlgorithm": "sha256",
+      "certificateThumbprint": null,
+      "timestampUrl": "",
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "perMachine",
+        "languages": ["English"],
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}
