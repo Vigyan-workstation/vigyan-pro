@@ -175,7 +175,9 @@ def _ensure_user_desktop_icons():
     """Installs user-level desktop entry and hicolor icon so the Linux taskbar & dock always display the official V logo."""
     try:
         base_dir = os.path.dirname(os.path.abspath(__file__))
-        src_icon = os.path.join(base_dir, "..", "assets", "micro_logo_v.png")
+        src_icon = os.path.join(base_dir, "..", "assets", "icons", "vigyan-pro-256.png")
+        if not os.path.exists(src_icon):
+            src_icon = os.path.join(base_dir, "..", "assets", "micro_logo_v.png")
         if not os.path.exists(src_icon):
             src_icon = os.path.join(base_dir, "assets", "micro_logo_v.png")
         if not os.path.exists(src_icon):
@@ -184,8 +186,9 @@ def _ensure_user_desktop_icons():
         icon_dir = os.path.expanduser("~/.local/share/icons/hicolor/256x256/apps")
         os.makedirs(icon_dir, exist_ok=True)
         dest_icon = os.path.join(icon_dir, "vigyan-pro.png")
-        if not os.path.exists(dest_icon):
-            shutil.copyfile(src_icon, dest_icon)
+        shutil.copyfile(src_icon, dest_icon)
+        direct_icon = os.path.expanduser("~/.local/share/icons/vigyan-pro.png")
+        shutil.copyfile(src_icon, direct_icon)
 
         apps_dir = os.path.expanduser("~/.local/share/applications")
         os.makedirs(apps_dir, exist_ok=True)
@@ -270,6 +273,9 @@ def main():
         gi.require_version('Gtk', '3.0')
         gi.require_version('WebKit2', '4.1')
         from gi.repository import Gtk, WebKit2, Gdk, GdkPixbuf, GLib
+        # Set Wayland/XDG app_id BEFORE Gtk.init_check() so taskbars/docks bind to vigyan-pro.desktop
+        GLib.set_prgname("vigyan-pro")
+        GLib.set_application_name("Vigyan Pro")
         _initialized, _ = Gtk.init_check()
         if not _initialized:
             raise RuntimeError("Gtk display initialization failed (no active X11 or Wayland display)")
@@ -363,22 +369,12 @@ def main():
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, Gtk.main_quit)
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, Gtk.main_quit)
 
-    # Wayland / XDG application identity mapping
-    GLib.set_prgname("vigyan-pro")
-    GLib.set_application_name("Vigyan Pro")
-
     # Initialize hardware topology cache, Ollama daemon, and Neuro-Symbolic bridge
     _discover_static_hardware()
     ensure_llama_server()
     bridge_port = start_neuro_symbolic_bridge_server(8085) or 8085
 
     _ensure_user_desktop_icons()
-    try:
-        from gi.repository import GLib
-        GLib.set_prgname("vigyan-pro")
-        GLib.set_application_name("Vigyan Pro")
-    except Exception:
-        pass
 
     win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
     try:
