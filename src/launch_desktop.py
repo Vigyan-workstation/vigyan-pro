@@ -190,16 +190,25 @@ def _ensure_user_desktop_icons():
         apps_dir = os.path.expanduser("~/.local/share/applications")
         os.makedirs(apps_dir, exist_ok=True)
         dest_desktop = os.path.join(apps_dir, "vigyan-pro.desktop")
-        
-        launch_script = os.path.abspath(os.path.join(base_dir, "..", "launch.sh"))
+
+        candidate_bins = [
+            os.path.abspath(os.path.join(base_dir, "..", "bin", "vigyan-pro")),
+            os.path.expanduser("~/.local/bin/vigyan-pro"),
+            "/usr/bin/vigyan-pro",
+            "/opt/vigyan-pro/bin/vigyan-pro",
+        ]
+        launch_bin = next((p for p in candidate_bins if os.path.isfile(p)), candidate_bins[0])
+        exec_cmd = f'"{launch_bin}"' if " " in launch_bin else launch_bin
         desktop_content = f"""[Desktop Entry]
 Type=Application
 Name=Vigyan Pro
-Comment=Sovereign Offline AI Studio & STEM Computational Engine
-Exec="{launch_script}"
+Comment=Sovereign Offline STEM Workstation with SymPy CAS & Local AI
+Exec={exec_cmd} %U
+TryExec={launch_bin}
 Icon=vigyan-pro
 Terminal=false
 Categories=Science;Math;Development;Education;
+StartupNotify=true
 StartupWMClass=vigyan-pro
 """
         with open(dest_desktop, "w", encoding="utf-8") as f:
