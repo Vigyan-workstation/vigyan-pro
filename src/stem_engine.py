@@ -239,6 +239,22 @@ CURATED_GRAPH_AXIOMS: List[Dict[str, Any]] = []
 def _extract_math_expression(query: str) -> Optional[str]:
     """Extract a SymPy-evaluable expression from natural language STEM prompts."""
     q = query.strip()
+    # Normalize slash tool shortcuts e.g. /int -> integrate, /diff -> derivative of, /lim -> limit of, /solve -> solve
+    if q.startswith("/"):
+        slash_map = [
+            (r"^/int\b\s*", "integrate "),
+            (r"^/diff\b\s*", "derivative of "),
+            (r"^/lim\b\s*", "limit of "),
+            (r"^/solve\b\s*", "solve "),
+            (r"^/simplify\b\s*", "simplify "),
+            (r"^/expand\b\s*", "expand "),
+            (r"^/factor\b\s*", "factor "),
+        ]
+        for pat, repl in slash_map:
+            if re.search(pat, q, re.IGNORECASE):
+                q = re.sub(pat, repl, q, flags=re.IGNORECASE).strip()
+                break
+
     q_lower = q.lower().strip("?.! \t")
     q_norm = q_lower.replace("\\", "").strip("?.! \t")
 

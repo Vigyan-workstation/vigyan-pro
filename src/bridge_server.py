@@ -1031,6 +1031,15 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                     "numeric_approx": s.get("numeric_approx")
                 })
 
+            # Direct mathematical plot shortcut (e.g. /plot sin(x) or plot x**2)
+            clean_q = user_query.strip()
+            if clean_q.startswith("/plot ") or clean_q.lower().startswith("plot "):
+                plot_expr = re.sub(r"^(?:/plot|plot)\s+", "", clean_q, flags=re.IGNORECASE).strip()
+                if plot_expr:
+                    plot_data = evaluate_plot(plot_expr)
+                    if plot_data.get("success"):
+                        _emit("tool_result", plot_data)
+
             sys_prompt = (
                 "You are Vigyan AI, a sovereign STEM, math, and physics intelligence system architected by Shreyansh Singh. "
                 "Solve problems with mathematical precision, concise explanations, and clean LaTeX ($$...$$). Be direct, rigorous, and professional. "
