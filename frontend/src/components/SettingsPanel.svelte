@@ -11,16 +11,12 @@
   interface Props {
     open: boolean;
     onClose: () => void;
-    activeModelName?: string;
-    onOpenModels?: () => void;
     onFontSizeChange?: (size: "sm" | "md" | "lg") => void;
   }
 
   let {
     open,
     onClose,
-    activeModelName = "",
-    onOpenModels,
     onFontSizeChange,
   }: Props = $props();
 
@@ -206,8 +202,6 @@
     }
   }
 
-  const handleClearChat = handleResetChat;
-
   $effect(() => {
     if (open) {
       loadSettings();
@@ -233,20 +227,20 @@
 
 <!-- Sovereign Preferences Drawer -->
 <aside
-  class="fixed top-0 right-0 h-full w-[380px] max-w-[92vw] bg-[#06080c] border-l border-white/10 z-50 flex flex-col shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] {open ? 'translate-x-0' : 'translate-x-full'}"
+  class="fixed top-0 right-0 h-full w-[380px] max-w-[92vw] bg-[var(--surface)] text-[var(--text)] border-l border-[var(--line)] z-50 flex flex-col shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] {open ? 'translate-x-0' : 'translate-x-full'}"
   aria-label="Preferences Panel"
 >
   <!-- Header -->
-  <div class="px-6 py-5 border-b border-white/[0.08] flex items-center justify-between flex-shrink-0">
+  <div class="px-6 py-5 border-b border-[var(--line)] flex items-center justify-between flex-shrink-0 bg-[var(--surface)]">
     <div class="space-y-0.5">
-      <h2 class="text-sm font-semibold tracking-tight text-white flex items-center gap-2">
+      <h2 class="text-sm font-semibold tracking-tight text-[var(--text)] flex items-center gap-2">
         <span>Preferences</span>
       </h2>
-      <p class="text-[11px] text-neutral-400">Minimal workstation control</p>
+      <p class="text-[11px] font-mono text-[var(--text-3)]">Minimal workstation control</p>
     </div>
     <button
       onclick={onClose}
-      class="w-7 h-7 rounded-full bg-white/5 hover:bg-white/15 text-neutral-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+      class="w-7 h-7 rounded-full bg-[var(--line-2)] hover:bg-[var(--line)] text-[var(--text-3)] hover:text-[var(--text)] flex items-center justify-center transition-colors cursor-pointer"
       aria-label="Close preferences"
     >
       ✕
@@ -255,7 +249,7 @@
 
   <!-- Status Notification -->
   {#if statusNotice}
-    <div class="px-6 py-2 bg-white text-black text-xs font-medium tracking-tight text-center flex-shrink-0 transition-all">
+    <div class="px-6 py-2 bg-[var(--accent)] text-white text-xs font-mono font-medium tracking-tight text-center flex-shrink-0 transition-all">
       {statusNotice}
     </div>
   {/if}
@@ -266,25 +260,25 @@
     <!-- Row 1: Response Style -->
     <div class="space-y-2.5">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-medium text-neutral-200">Response Style</span>
-        <span class="text-[11px] text-neutral-500 capitalize">{responseStyle}</span>
+        <span class="text-xs font-medium text-[var(--text)]">Response Style</span>
+        <span class="text-[11px] font-mono text-[var(--text-3)] capitalize">{responseStyle}</span>
       </div>
-      <div class="grid grid-cols-3 gap-1.5 p-1 bg-white/[0.03] border border-white/10 rounded-2xl">
+      <div class="grid grid-cols-3 gap-1.5 p-1 bg-[var(--surface-card)] border border-[var(--line)] rounded-[var(--r)]">
         <button
           onclick={() => setStyle("precise")}
-          class="py-2 rounded-xl text-xs font-medium transition-all cursor-pointer {responseStyle === 'precise' ? 'bg-white text-black shadow-sm font-semibold' : 'text-neutral-400 hover:text-white'}"
+          class="py-2 rounded-[4px] text-xs font-mono transition-all cursor-pointer {responseStyle === 'precise' ? 'bg-[var(--text)] text-[var(--bg)] shadow-xs font-semibold' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
         >
           Precise
         </button>
         <button
           onclick={() => setStyle("balanced")}
-          class="py-2 rounded-xl text-xs font-medium transition-all cursor-pointer {responseStyle === 'balanced' ? 'bg-white text-black shadow-sm font-semibold' : 'text-neutral-400 hover:text-white'}"
+          class="py-2 rounded-[4px] text-xs font-mono transition-all cursor-pointer {responseStyle === 'balanced' ? 'bg-[var(--text)] text-[var(--bg)] shadow-xs font-semibold' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
         >
           Balanced
         </button>
         <button
           onclick={() => setStyle("creative")}
-          class="py-2 rounded-xl text-xs font-medium transition-all cursor-pointer {responseStyle === 'creative' ? 'bg-white text-black shadow-sm font-semibold' : 'text-neutral-400 hover:text-white'}"
+          class="py-2 rounded-[4px] text-xs font-mono transition-all cursor-pointer {responseStyle === 'creative' ? 'bg-[var(--text)] text-[var(--bg)] shadow-xs font-semibold' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
         >
           Creative
         </button>
@@ -294,25 +288,25 @@
     <!-- Row 2: Text Size -->
     <div class="space-y-2.5">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-medium text-neutral-200">Text Size</span>
-        <span class="text-[11px] text-neutral-500 uppercase">{fontSize}</span>
+        <span class="text-xs font-medium text-[var(--text)]">Text Size</span>
+        <span class="text-[11px] font-mono text-[var(--text-3)] uppercase">{fontSize}</span>
       </div>
-      <div class="grid grid-cols-3 gap-1.5 p-1 bg-white/[0.03] border border-white/10 rounded-2xl">
+      <div class="grid grid-cols-3 gap-1.5 p-1 bg-[var(--surface-card)] border border-[var(--line)] rounded-[var(--r)]">
         <button
           onclick={() => setSize("sm")}
-          class="py-2 rounded-xl text-xs font-medium transition-all cursor-pointer {fontSize === 'sm' ? 'bg-white text-black shadow-sm font-semibold' : 'text-neutral-400 hover:text-white'}"
+          class="py-2 rounded-[4px] text-xs font-mono transition-all cursor-pointer {fontSize === 'sm' ? 'bg-[var(--text)] text-[var(--bg)] shadow-xs font-semibold' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
         >
           Small
         </button>
         <button
           onclick={() => setSize("md")}
-          class="py-2 rounded-xl text-xs font-medium transition-all cursor-pointer {fontSize === 'md' ? 'bg-white text-black shadow-sm font-semibold' : 'text-neutral-400 hover:text-white'}"
+          class="py-2 rounded-[4px] text-xs font-mono transition-all cursor-pointer {fontSize === 'md' ? 'bg-[var(--text)] text-[var(--bg)] shadow-xs font-semibold' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
         >
           Medium
         </button>
         <button
           onclick={() => setSize("lg")}
-          class="py-2 rounded-xl text-xs font-medium transition-all cursor-pointer {fontSize === 'lg' ? 'bg-white text-black shadow-sm font-semibold' : 'text-neutral-400 hover:text-white'}"
+          class="py-2 rounded-[4px] text-xs font-mono transition-all cursor-pointer {fontSize === 'lg' ? 'bg-[var(--text)] text-[var(--bg)] shadow-xs font-semibold' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
         >
           Large
         </button>
@@ -320,14 +314,14 @@
     </div>
 
     <!-- Row 3: Local Storage & Reclaim -->
-    <div class="space-y-2.5 pt-2 border-t border-white/[0.08]">
+    <div class="space-y-2.5 pt-2 border-t border-[var(--line)]">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-medium text-neutral-200">Local Model Storage</span>
-        <span class="text-xs font-medium text-white">{storageStats?.models_formatted || "0 MB"} Used</span>
+        <span class="text-xs font-medium text-[var(--text)]">Local Model Storage</span>
+        <span class="text-xs font-mono text-[var(--text-2)]">{storageStats?.models_formatted || "0 MB"} Used</span>
       </div>
       
       {#if storageStats?.free_formatted}
-        <div class="flex items-center justify-between text-[11px] text-neutral-500">
+        <div class="flex items-center justify-between text-[11px] font-mono text-[var(--text-3)]">
           <span>Available on Disk</span>
           <span>{storageStats.free_formatted}</span>
         </div>
@@ -336,9 +330,9 @@
       <button
         onclick={handlePurgeStorage}
         disabled={isPurging}
-        class="w-full py-2.5 px-4 rounded-2xl text-xs font-medium transition-all border cursor-pointer flex items-center justify-center gap-2 {confirmPurge
+        class="w-full py-2.5 px-4 rounded-[var(--r)] text-xs font-mono transition-all border cursor-pointer flex items-center justify-center gap-2 {confirmPurge
           ? 'bg-rose-500 text-white border-rose-500 font-semibold animate-pulse'
-          : 'bg-white/[0.03] border-white/15 text-neutral-300 hover:bg-white hover:text-black hover:border-white'}"
+          : 'bg-[var(--surface-card)] border-[var(--line)] text-[var(--text-2)] hover:text-[var(--text)] hover:border-[var(--text-3)]/40'}"
       >
         {#if isPurging}
           <span>Reclaiming disk space…</span>
@@ -351,13 +345,13 @@
     </div>
 
     <!-- Row 4: Clear Conversation -->
-    <div class="space-y-2.5 pt-2 border-t border-white/[0.08]">
-      <span class="text-xs font-medium text-neutral-200 block">Conversation History</span>
+    <div class="space-y-2.5 pt-2 border-t border-[var(--line)]">
+      <span class="text-xs font-medium text-[var(--text)] block">Conversation History</span>
       <button
-        onclick={handleClearChat}
-        class="w-full py-2.5 px-4 rounded-2xl text-xs font-medium transition-all border cursor-pointer {confirmClearChat
-          ? 'bg-white text-black border-white font-semibold shadow-md'
-          : 'bg-white/[0.03] border-white/15 text-neutral-300 hover:bg-white hover:text-black hover:border-white'}"
+        onclick={handleResetChat}
+        class="w-full py-2.5 px-4 rounded-[var(--r)] text-xs font-mono transition-all border cursor-pointer {confirmClearChat
+          ? 'bg-rose-500 text-white border-rose-500 font-semibold'
+          : 'bg-[var(--surface-card)] border-[var(--line)] text-[var(--text-2)] hover:text-[var(--text)] hover:border-[var(--text-3)]/40'}"
       >
         {confirmClearChat ? "Click again to confirm reset" : "Clear Conversation History"}
       </button>
@@ -366,10 +360,10 @@
   </div>
 
   <!-- Minimal Executive Footer -->
-  <div class="px-6 py-4 border-t border-white/[0.08] bg-[#040608] flex items-center justify-between text-[11px] text-neutral-400 flex-shrink-0">
+  <div class="px-6 py-4 border-t border-[var(--line)] bg-[var(--surface-card)] flex items-center justify-between text-[11px] text-[var(--text-3)] flex-shrink-0">
     <div class="flex items-center gap-2">
-      <span class="font-medium text-white">Vigyan Pro</span>
-      <span class="bg-white/10 px-2 py-0.5 rounded-full text-[10px] text-white">v5.0.8</span>
+      <span class="font-medium text-[var(--text)]">Vigyan Pro</span>
+      <span class="bg-[var(--line-2)] px-2 py-0.5 rounded-full text-[10px] text-[var(--text-2)]">v5.0.8</span>
     </div>
     <span>100% Offline • Zero Cloud Egress</span>
   </div>

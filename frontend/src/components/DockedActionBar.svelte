@@ -8,23 +8,23 @@
 
 {#if card}
   <div
-    class="w-full mb-2 px-3 py-2 rounded-xl bg-[#080d14]/95 border border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.7)] backdrop-blur-xl flex items-center justify-between gap-3 text-xs animate-in fade-in slide-in-from-bottom-2 duration-200"
+    class="w-full mb-2 px-3 py-2 rounded-xl bg-[var(--surface-card)] border border-[var(--line)] shadow-xl backdrop-blur-xl flex items-center justify-between gap-3 text-xs animate-in fade-in slide-in-from-bottom-2 duration-200"
     role="region"
     aria-label="Docked action card"
   >
     <!-- Left: Status & Identity -->
     <div class="flex items-center gap-2.5 min-w-0">
       <span
-        class="w-2 h-2 rounded-full flex-shrink-0 {card.type === 'sympy' ? 'bg-[#10b981] shadow-[0_0_8px_#10b981]' : 'bg-[#38bdf8] shadow-[0_0_8px_#38bdf8]'}"
+        class="w-2 h-2 rounded-full flex-shrink-0 {card.type === 'sympy' ? 'bg-[var(--ok)] shadow-[0_0_8px_var(--ok)]' : 'bg-[var(--accent)] shadow-[0_0_8px_var(--accent)]'}"
       ></span>
       <div class="flex items-center gap-2 min-w-0">
-        <span class="font-semibold text-white tracking-tight truncate">{card.title}</span>
+        <span class="font-semibold text-[var(--text)] tracking-tight truncate">{card.title}</span>
         {#if card.badge}
-          <span class="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10 font-mono text-[10px] text-[#9ca3af] flex-shrink-0">
+          <span class="px-1.5 py-0.5 rounded bg-[var(--surface)] border border-[var(--line)] font-mono text-[10px] text-[var(--text-3)] flex-shrink-0">
             {card.badge}
           </span>
         {/if}
-        <span class="hidden md:inline text-[#9ca3af] truncate text-[11px]">{card.description}</span>
+        <span class="hidden md:inline text-[var(--text-3)] truncate text-[11px]">{card.description}</span>
       </div>
     </div>
 
@@ -35,8 +35,8 @@
           type="button"
           onclick={action.onClick}
           class="px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer {action.primary
-            ? 'bg-[#38bdf8] text-black hover:bg-[#7dd3fc] font-semibold shadow-sm'
-            : 'bg-white/[0.06] text-[#e2e8f0] hover:bg-white/[0.12] border border-white/10'}"
+            ? 'bg-[var(--accent)] text-white hover:opacity-90 font-semibold shadow-xs'
+            : 'bg-[var(--surface)] text-[var(--text-2)] hover:bg-[var(--line-2)] hover:text-[var(--text)] border border-[var(--line)]'}"
         >
           {action.label}
         </button>
@@ -45,7 +45,7 @@
       <button
         type="button"
         onclick={() => artifactStore.dismissDockedCard()}
-        class="w-6 h-6 rounded-md text-[#9ca3af] hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition-all cursor-pointer ml-1"
+        class="w-6 h-6 rounded-md text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] flex items-center justify-center transition-all cursor-pointer ml-1"
         title="Dismiss card"
         aria-label="Dismiss action card"
       >

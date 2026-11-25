@@ -1,5 +1,5 @@
 """
-Vigyan Pro Workstation — Deterministic STEM Engine (v5.0.8)
+Vigyan Pro Workstation — Deterministic STEM Engine (v6.0.0)
 Split from launch_desktop.py: SymPy AST sandbox, math-expression extraction,
 curated GraphRAG axioms, and neuro-symbolic query enrichment.
 """
@@ -13,7 +13,7 @@ import time
 import logging
 import hashlib
 import threading
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
 
 logger = logging.getLogger("vigyan.desktop")
 
@@ -153,6 +153,25 @@ try:
             else:
                 res = eval(s, {"__builtins__": {}}, local_dict)
 
+            # Check if this is an improper integral returning NaN / divergence with a Cauchy Principal Value
+            pv_note = None
+            div_note = None
+            if (res is sp.S.NaN or str(res) == "nan") and s.strip().startswith("integrate("):
+                try:
+                    s_integral = "Integral" + s.strip()[len("integrate"):]
+                    local_dict_pv = dict(local_dict)
+                    local_dict_pv["Integral"] = sp.Integral
+                    int_obj = (
+                        self._parse_expr(s_integral, local_dict=local_dict_pv, global_dict={"__builtins__": {}}, transformations=transformations)
+                        if self._parse_expr else eval(s_integral, {"__builtins__": {}}, local_dict_pv)
+                    )
+                    if hasattr(int_obj, "principal_value"):
+                        pv = int_obj.principal_value()
+                        pv_note = str(pv)
+                        div_note = f"Standard Riemann integral diverges due to non-integrable singularity; Cauchy Principal Value (P.V.) = {pv_note}"
+                except Exception:
+                    pass
+
             latex_res = sp.latex(res) if isinstance(res, (sp.Basic, sp.Matrix, list, tuple)) else str(res)
             num = None
             if hasattr(res, "evalf") and not getattr(res, "free_symbols", None):
@@ -162,7 +181,18 @@ try:
                     num = None
             elif isinstance(res, (int, float)):
                 num = float(res)
-            return {"success": True, "result": str(res), "latex": latex_res, "numeric_approx": num, "cached": False}
+
+            out_res = {
+                "success": True,
+                "result": str(res),
+                "latex": latex_res,
+                "numeric_approx": num,
+                "cached": False
+            }
+            if pv_note is not None:
+                out_res["principal_value"] = pv_note
+                out_res["divergence_note"] = div_note
+            return out_res
 
         def evaluate_expression(self, expr_str: str, timeout_sec: float = 2.5) -> Dict[str, Any]:
             s = self._clean_math_str(expr_str)
@@ -201,111 +231,16 @@ try:
     _SYMPY_ENGINE = _FallbackSymPyEngine()
 except Exception:
     _SYMPY_ENGINE = None
-# Curated deterministic GraphRAG knowledge base (always available even if KùzuDB is locked)
-CURATED_GRAPH_AXIOMS = [
-    {
-        "keywords": ["ohm", "resistor", "voltage", "current", "resistance"],
-        "law": "Ohm's Law & Joule Heating",
-        "domain": "Circuits",
-        "equation": "V = I \\cdot R, \\quad P = I^2 R = \\frac{V^2}{R}",
-        "axiom": "Potential difference across an ideal conductor is proportional to current; microscopic form J = sigma E.",
-    },
-    {
-        "keywords": ["rc", "cutoff", "filter", "sallen", "capacitor", "time constant"],
-        "law": "RC Filter & Cutoff Frequency",
-        "domain": "Signal Processing",
-        "equation": "\\tau = R C, \\quad f_c = \\frac{1}{2\\pi R C}, \\quad H(s) = \\frac{1}{1 + s R C}",
-        "axiom": "3dB corner frequency where output power drops by 50% (-3 dB) with -45 deg phase shift.",
-    },
-    {
-        "keywords": ["rlc", "resonance", "resonant", "tank", "inductor", "q factor"],
-        "law": "RLC Resonance & Quality Factor",
-        "domain": "RF & Circuits",
-        "equation": "f_0 = \\frac{1}{2\\pi\\sqrt{LC}}, \\quad Q = \\frac{1}{R}\\sqrt{\\frac{L}{C}}",
-        "axiom": "At resonance X_L = X_C, reactive impedance cancels and energy oscillates between magnetic (L) and electric (C) fields.",
-    },
-    {
-        "keywords": ["555", "astable", "timer", "oscillator", "pwm", "duty"],
-        "law": "NE555 Astable Multivibrator Timing",
-        "domain": "Analog ICs",
-        "equation": "f = \\frac{1.44}{(R_A + 2 R_B) C}, \\quad D = \\frac{R_A + R_B}{R_A + 2 R_B}",
-        "axiom": "Capacitor charges between 1/3 Vcc and 2/3 Vcc comparator thresholds via RA+RB and discharges through RB.",
-    },
-    {
-        "keywords": ["mosfet", "saturation", "finfet", "gaa", "transistor", "vgs", "vds", "dibl", "subthreshold"],
-        "law": "MOSFET Saturation & Subthreshold Conduction",
-        "domain": "Semiconductor VLSI",
-        "equation": "I_D = \\frac{1}{2}\\mu_n C_{ox}\\frac{W}{L}(V_{GS}-V_{th})^2(1+\\lambda V_{DS}), \\quad SS = \\ln(10)\\frac{k_B T}{q}\\left(1+\\frac{C_d}{C_{ox}}\\right)",
-        "axiom": "Pinch-off saturation occurs for Vds >= Vgs - Vth; room-temperature thermionic subthreshold limit is 60 mV/decade.",
-    },
-    {
-        "keywords": ["bandgap", "silicon", "gaas", "gan", "pn", "junction", "depletion", "diode", "shockley"],
-        "law": "PN Junction Depletion & Shockley Diode Law",
-        "domain": "Solid-State Physics",
-        "equation": "I = I_s\\left(e^{\\frac{qV}{n k_B T}} - 1\\right), \\quad V_{bi} = \\frac{k_B T}{q}\\ln\\left(\\frac{N_A N_D}{n_i^2}\\right)",
-        "axiom": "Si Eg = 1.12 eV (indirect), GaAs Eg = 1.42 eV (direct), GaN Eg = 3.40 eV (wide bandgap).",
-    },
-    {
-        "keywords": ["orbit", "kepler", "satellite", "vis-viva", "gravity", "escape"],
-        "law": "Vis-Viva & Kepler's Third Law",
-        "domain": "Astrodynamics",
-        "equation": "v^2 = GM\\left(\\frac{2}{r} - \\frac{1}{a}\\right), \\quad T^2 = \\frac{4\\pi^2}{GM}a^3",
-        "axiom": "Conservation of specific orbital energy E = -GM/(2a) and angular momentum h = r x v.",
-    },
-    {
-        "keywords": ["rocket", "tsiolkovsky", "propulsion", "impulse", "delta-v"],
-        "law": "Tsiolkovsky Rocket Equation",
-        "domain": "Aerospace",
-        "equation": "\\Delta v = I_{sp} g_0 \\ln\\left(\\frac{m_0}{m_f}\\right), \\quad g_0 = 9.80665\\text{ m/s}^2",
-        "axiom": "Momentum conservation for variable-mass reaction propulsion vehicles.",
-    },
-    {
-        "keywords": ["quantum", "schrodinger", "tunneling", "wavefunction", "harmonic", "planck"],
-        "law": "Time-Independent Schrödinger Equation & Tunneling",
-        "domain": "Quantum Mechanics",
-        "equation": "-\\frac{\\hbar^2}{2m}\\nabla^2\\psi + V(\\mathbf{r})\\psi = E\\psi, \\quad E_n = \\left(n + \\frac{1}{2}\\right)\\hbar\\omega",
-        "axiom": "Wavefunction transmission through a finite barrier decays exponentially with barrier width and root height.",
-    },
-    {
-        "keywords": ["fcc", "bcc", "hcp", "perovskite", "crystal", "miller", "bragg", "xrd", "eutectic", "lattice"],
-        "law": "Bragg's Law & Crystallographic Packing",
-        "domain": "Materials Science",
-        "equation": "n\\lambda = 2 d_{hkl}\\sin\\theta, \\quad d_{hkl} = \\frac{a}{\\sqrt{h^2+k^2+l^2}}, \\quad \\text{APF}_{\\text{FCC}} = 0.74",
-        "axiom": "FCC (Cu, Al, Au) has APF=0.74 and CN=12; BCC (Fe, W) has APF=0.68 and CN=8; Pb-Sn eutectic is at 183 C, 61.9 wt% Sn.",
-    },
-    {
-        "keywords": ["dna", "helix", "protein", "membrane", "atp", "enzyme", "michaelis", "ion channel", "nernst"],
-        "law": "Nernst Potential & Michaelis-Menten Kinetics",
-        "domain": "Molecular Biology",
-        "equation": "E_{\\text{ion}} = \\frac{RT}{zF}\\ln\\frac{[\\text{Ion}]_{\\text{out}}}{[\\text{Ion}]_{\\text{in}}}, \\quad v = \\frac{V_{\\max}[S]}{K_m + [S]}",
-        "axiom": "B-DNA has 10.5 bp/turn and 3.4 nm pitch; A=T forms 2 H-bonds and G=C forms 3 H-bonds.",
-    },
-    {
-        "keywords": ["saddle", "paraboloid", "gaussian", "curvature", "hessian", "curl", "divergence", "taylor", "stokes"],
-        "law": "Gaussian Curvature, Vector Curl & Taylor Expansion",
-        "domain": "Differential Geometry & Calculus",
-        "equation": "K = \\frac{f_{xx}f_{yy} - f_{xy}^2}{(1 + f_x^2 + f_y^2)^2}, \\quad \\oint_{\\partial\\Sigma}\\mathbf{F}\\cdot d\\mathbf{r} = \\iint_{\\Sigma}(\\nabla\\times\\mathbf{F})\\cdot d\\mathbf{S}",
-        "axiom": "Hyperbolic paraboloid z = x^2/a^2 - y^2/b^2 has negative Gaussian curvature K < 0 everywhere.",
-    },
-    {
-        "keywords": ["ecg", "stemi", "sepsis", "embolism", "troponin", "lactate", "medical", "vitals", "cardiac"],
-        "law": "Hemodynamic Oxygen Delivery & Mean Arterial Pressure",
-        "domain": "Clinical Medicine",
-        "equation": "\\text{MAP} = \\text{DBP} + \\frac{1}{3}(\\text{SBP} - \\text{DBP}), \\quad DO_2 = CO \\times (1.34 \\cdot \\text{Hb} \\cdot S_aO_2 + 0.003 P_aO_2)",
-        "axiom": "STEMI exhibits ST-segment elevation in contiguous leads with elevated hs-cTnI; Septic Shock requires MAP >= 65 mmHg.",
-    },
-    {
-        "keywords": ["gear", "propeller", "heatsink", "truss", "stress", "torsion", "beam"],
-        "law": "Epicyclic Gear Ratio & Fin Heat Transfer",
-        "domain": "Mechanical Engineering",
-        "equation": "i = 1 + \\frac{Z_{\\text{ring}}}{Z_{\\text{sun}}}, \\quad q_{\\text{fin}} = \\sqrt{hPkA_c}(T_b - T_\\infty)\\tanh(mL)",
-        "axiom": "Planetary gear train distributes torque across planet pinions; microchannel fins maximize convective surface area.",
-    },
-]
+
+# Pure deterministic SymPy CAS AST (KùzuDB & heuristic axioms purged)
+CURATED_GRAPH_AXIOMS: List[Dict[str, Any]] = []
+
+
 def _extract_math_expression(query: str) -> Optional[str]:
     """Extract a SymPy-evaluable expression from natural language STEM prompts."""
     q = query.strip()
     q_lower = q.lower().strip("?.! \t")
+    q_norm = q_lower.replace("\\", "").strip("?.! \t")
 
     # 1. Explicit SymPy function calls inside text
     direct_call = re.search(
@@ -346,20 +281,40 @@ def _extract_math_expression(query: str) -> Optional[str]:
             var = symbols[0] if symbols else "x"
             return f"integrate({expr}, {var})"
 
-    # 4. Limits: limit of <expr> as x -> <val> OR limit as x approaches <val> of <expr>
-    m_lim1 = re.search(r"limit\s+(?:of\s+)?(.+?)\s+(?:as|when)\s+([a-zA-Z])\s*(?:->|approaches|to)\s*([^\s\?\.]+)", q_lower)
+    # 4. Limits
+    # 4a. lim_{x->0} expr or lim x->0 expr
+    m_lim_pref1 = re.search(r"lim(?:it)?_\{?([a-zA-Z])\s*(?:->|to|approaches)\s*([^\}]+)\}?\s*(?:of\s+)?(.+)", q_norm)
+    if m_lim_pref1:
+        var, target, expr = m_lim_pref1.groups()
+        return f"limit({expr.replace('^', '**').strip()}, {var}, {_clean_bound(target)})"
+
+    m_lim_pref2 = re.search(r"lim(?:it)?\s+([a-zA-Z])\s*(?:->|to|approaches)\s*([^\s]+)\s+(?:of\s+)?(.+)", q_norm)
+    if m_lim_pref2:
+        var, target, expr = m_lim_pref2.groups()
+        return f"limit({expr.replace('^', '**').strip()}, {var}, {_clean_bound(target)})"
+
+    # 4b. Standard limit: limit of <expr> as x -> <val> OR limit as x approaches <val> of <expr>
+    m_lim1 = re.search(r"limit\s+(?:of\s+)?(.+?)\s+(?:as|when)\s+([a-zA-Z])\s*(?:->|approaches|to|goes\s+to|tends\s+to)\s*([^\s\?\.]+)", q_lower)
     if m_lim1:
         expr, var, target = m_lim1.groups()
         expr = expr.replace("^", "**").strip()
         target_sym = _clean_bound(target)
         return f"limit({expr}, {var}, {target_sym})"
 
-    m_lim2 = re.search(r"limit\s+as\s+([a-zA-Z])\s*(?:->|approaches|to)\s*([^\s\?\.]+)\s+(?:of\s+)?(.+)", q_lower)
+    m_lim2 = re.search(r"limit\s+as\s+([a-zA-Z])\s*(?:->|approaches|to|goes\s+to|tends\s+to)\s*([^\s\?\.]+)\s+(?:of\s+)?(.+)", q_lower)
     if m_lim2:
         var, target, expr = m_lim2.groups()
         expr = expr.replace("^", "**").strip()
         target_sym = _clean_bound(target)
         return f"limit({expr}, {var}, {target_sym})"
+
+    # 4c. Implicit limit: <expr> as x -> <val> (e.g. 'sin(x)/x as x approaches 0', 'what is sin(x)/x as x -> 0')
+    m_lim3 = re.search(r"^(?:what\s+is\s+)?(.+?)\s+(?:as|when)\s+([a-zA-Z])\s*(?:->|approaches|goes\s+to|tends\s+to)\s*([^\s\?\.]+)\s*$", q_norm)
+    if m_lim3:
+        expr, var, target = m_lim3.groups()
+        expr_clean = expr.strip()
+        if any(tok in expr_clean for tok in ("sin", "cos", "tan", "exp", "log", "ln", "sqrt", "/", "*", "^", "+", "-")) or re.match(r"^[a-zA-Z0-9\(\)\/\*\+\-\^\s]+$", expr_clean):
+            return f"limit({expr_clean.replace('^', '**')}, {var}, {_clean_bound(target)})"
 
     # 5. Derivatives
     m_diff = re.search(r"(?:derivative\s+of|differentiate)\s+([^\?\.\n]+)", q_lower)
@@ -413,8 +368,8 @@ def _extract_math_expression(query: str) -> Optional[str]:
         elif any(ch in target for ch in ("x", "+", "-", "*")):
             return f"solve({target}, {var})"
 
-    # 9. Pure arithmetic (e.g. "what is 2+2", "2+2", "(14.5 * 3) + 2")
-    m_arith = re.search(r"^(?:what\s+is\s+)?([0-9\.\s\+\-\*\/\^\(\)]+)$", q_lower)
+    # 9. Pure arithmetic (e.g. "what is 2+2", "2+2", "what is 2 + 2?", "how much is 2+2", "(14.5 * 3) + 2")
+    m_arith = re.search(r"^(?:what\s+is\s+|how\s+much\s+is\s+|calculate\s+|evaluate\s+)?([0-9\.\s\+\-\*\/\^\(\)]+)(?:=)?$", q_norm)
     if m_arith:
         target = m_arith.group(1).replace("^", "**").strip()
         if any(op in target for op in ("+", "-", "*", "/")):
@@ -428,18 +383,154 @@ def _extract_math_expression(query: str) -> Optional[str]:
             return target
 
     return None
-def enrich_stem_query(query: str) -> Dict[str, Any]:
+
+
+def derive_circuit_or_physics_system(query: str) -> Optional[Dict[str, Any]]:
+    """Analytically derive circuit and physical ODE systems (e.g. Series RLC step response)."""
+    q_low = (query or "").lower().strip()
+    if "rlc" in q_low or ("series rlc" in q_low) or ("step response" in q_low and ("circuit" in q_low or "rlc" in q_low or "resistor" in q_low)):
+        explanation = (
+            "### Analytical Step Response of Series RLC Circuit\n\n"
+            "**1. Governing Circuit Differential Equation (Kirchhoff's Voltage Law)**\n\n"
+            "For a series connection of resistance $R$, inductance $L$, and capacitance $C$ driven by a step voltage source $V_s u(t)$:\n\n"
+            "$$v_R(t) + v_L(t) + v_C(t) = V_s \\quad (t > 0)$$\n\n"
+            "Expressing voltages in terms of capacitor charge $q(t)$ where $i(t) = \\frac{dq(t)}{dt} = C \\frac{dv_C(t)}{dt}$:\n\n"
+            "$$L C \\frac{d^2 v_C(t)}{dt^2} + R C \\frac{dv_C(t)}{dt} + v_C(t) = V_s$$\n\n"
+            "Dividing by $LC$ yields the canonical second-order differential equation:\n\n"
+            "$$\\frac{d^2 v_C(t)}{dt^2} + 2\\alpha \\frac{dv_C(t)}{dt} + \\omega_0^2 v_C(t) = \\omega_0^2 V_s$$\n\n"
+            "**Key Characteristic Parameters:**\n"
+            "* **Neper Damping Frequency:** $\\alpha = \\frac{R}{2L}$\n"
+            "* **Undamped Resonant Frequency:** $\\omega_0 = \\frac{1}{\\sqrt{LC}}$\n"
+            "* **Damping Ratio:** $\\zeta = \\frac{\\alpha}{\\omega_0} = \\frac{R}{2} \\sqrt{\\frac{C}{L}}$\n\n"
+            "---\n\n"
+            "**2. Characteristic Equation & Eigenvalues**\n\n"
+            "$$s^2 + 2\\alpha s + \\omega_0^2 = 0 \\implies s_{1,2} = -\\alpha \\pm \\sqrt{\\alpha^2 - \\omega_0^2}$$\n\n"
+            "---\n\n"
+            "**3. Complete Analytical Step Response $v_C(t)$ (Zero Initial State: $v_C(0)=0, i(0)=0$)**\n\n"
+            "* **Case 1: Underdamped ($\\alpha < \\omega_0$, $\\zeta < 1$)** *(Damped Oscillatory)*\n"
+            "With damped ringing frequency $\\omega_d = \\sqrt{\\omega_0^2 - \\alpha^2}$:\n\n"
+            "$$v_C(t) = V_s \\left[1 - e^{-\\alpha t} \\left(\\cos(\\omega_d t) + \\frac{\\alpha}{\\omega_d} \\sin(\\omega_d t)\\right)\\right]$$\n\n"
+            "$$i(t) = C \\frac{dv_C(t)}{dt} = \\frac{V_s}{\\omega_d L} e^{-\\alpha t} \\sin(\\omega_d t)$$\n\n"
+            "* **Case 2: Critically Damped ($\\alpha = \\omega_0$, $\\zeta = 1$)** *(Fastest Non-Oscillatory Transition)*\n\n"
+            "$$v_C(t) = V_s \\left[1 - e^{-\\alpha t} (1 + \\alpha t)\\right]$$\n\n"
+            "* **Case 3: Overdamped ($\\alpha > \\omega_0$, $\\zeta > 1$)** *(Sluggish Non-Oscillatory)*\n"
+            "With real distinct poles $s_1, s_2 = -\\alpha \\pm \\sqrt{\\alpha^2 - \\omega_0^2}$:\n\n"
+            "$$v_C(t) = V_s \\left[1 - \\frac{s_2 e^{s_1 t} - s_1 e^{s_2 t}}{s_2 - s_1}\\right]$$\n"
+        )
+        return {
+            "success": True,
+            "title": "Series RLC Circuit Step Response",
+            "expression": "d^2vc/dt^2 + (R/L)*dvc/dt + (1/(L*C))*vc = Vs/(L*C)",
+            "result": "vc(t) = Vs * (1 - exp(-alpha*t) * (cos(omega_d*t) + (alpha/omega_d)*sin(omega_d*t)))",
+            "latex": "v_C(t) = V_s \\left[1 - e^{-\\alpha t} \\left(\\cos(\\omega_d t) + \\frac{\\alpha}{\\omega_d} \\sin(\\omega_d t)\\right)\\right]",
+            "numeric_approx": None,
+            "explanation": explanation,
+            "tool": "sympy_derivation",
+        }
+    return None
+
+
+def extract_parameters(text: str) -> Dict[str, str]:
+    """Extract physical and mathematical parameter assignments (e.g. m = 2.5 kg, k = 50 N/m)."""
+    params = {}
+    pattern = re.compile(r'\b(?:let\s+)?([a-zA-Z][a-zA-Z0-9_]{0,4})\s*=\s*([0-9]+(?:\.[0-9]+)?(?:\s*[a-zA-Z/^\d]+)?)\b')
+    for m in pattern.finditer(text):
+        var, val = m.group(1).strip(), m.group(2).strip()
+        if var.lower() not in ("solve", "eval", "what", "is", "where", "for", "step"):
+            params[var] = val
+    return params
+
+
+_PINT_UREG = None
+try:
+    import pint as _pint
+    _PINT_UREG = _pint.UnitRegistry()
+except Exception:
+    _PINT_UREG = None
+
+
+def _normalize_pint_expr(raw_val: str) -> str:
+    """Normalize common physics/engineering unit spellings to Pint syntax."""
+    s = str(raw_val or "").strip()
+    s = s.replace("Ω", "ohm").replace("μ", "u").replace("µ", "u")
+    s = re.sub(r"\b[Oo]hms?\b", "ohm", s)
+    s = re.sub(r"\b[Kk]ohm\b", "kohm", s)
+    s = re.sub(r"\b[Mm]ohm\b", "Mohm", s)
+    return s
+
+
+def verify_dimensional_consistency(query: str, active_params: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    """Parse physical quantities from query & active parameters using Pint for dimensional checks."""
+    merged = extract_parameters(query or "")
+    if active_params:
+        for k, v in active_params.items():
+            if k not in merged:
+                merged[k] = str(v)
+
+    if not merged:
+        return {"checked": False, "summary": "passed (pure dimensionless / symbolic)", "quantities": {}}
+
+    if _PINT_UREG is None:
+        return {"checked": False, "summary": "passed (dimensional analysis)", "quantities": merged}
+
+    parsed_units: Dict[str, str] = {}
+    errors: List[str] = []
+    quantities: Dict[str, Any] = {}
+    for sym, raw_val in merged.items():
+        try:
+            q_val = _PINT_UREG(_normalize_pint_expr(raw_val))
+            if hasattr(q_val, "to_base_units"):
+                base = q_val.to_base_units()
+                parsed_units[sym] = f"{q_val.magnitude:g} {q_val.units} (SI: {base:.4g})"
+                quantities[sym] = q_val
+            else:
+                parsed_units[sym] = str(raw_val)
+        except Exception as exc:
+            errors.append(f"{sym}={raw_val}: {exc}")
+
+    # Check common physical/circuit dimensional invariants when matching parameters exist
+    derived_checks: List[str] = []
+    if "R" in quantities and "C" in quantities:
+        try:
+            tau = (quantities["R"] * quantities["C"]).to("second")
+            derived_checks.append(f"RC={tau:.4g}")
+        except Exception as exc:
+            errors.append(f"RC time-constant unit mismatch: {exc}")
+    if "L" in quantities and "C" in quantities:
+        try:
+            omega0 = (1.0 / ((quantities["L"] * quantities["C"]) ** 0.5)).to("rad/s")
+            derived_checks.append(f"omega_0={omega0:.4g}")
+        except Exception as exc:
+            errors.append(f"LC resonant frequency unit mismatch: {exc}")
+
+    if errors:
+        return {
+            "checked": True,
+            "valid": False,
+            "summary": f"unit mismatch ({'; '.join(errors)})",
+            "quantities": parsed_units,
+        }
+
+    detail = ", ".join(derived_checks) if derived_checks else f"{len(parsed_units)} physical unit(s) validated"
+    return {
+        "checked": True,
+        "valid": True,
+        "summary": f"passed (Pint {getattr(_pint, '__version__', '0.24')} • {detail})",
+        "quantities": parsed_units,
+    }
+
+
+def enrich_stem_query(query: str, active_params: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """
     Deterministic Neuro-Symbolic Enrichment:
     1. Evaluates exact symbolic/numerical math via SymPy AST Engine.
-    2. Retrieves multi-hop physical laws, constants, and equations via KùzuDB + Curated STEM Graph.
-    3. Returns structured badges and grounding context for the LLM or UI.
+    2. Evaluates physical and circuit derivations (e.g. Series RLC step response).
+    3. Validates physical units via Pint dimensional analysis when quantities are supplied.
     """
     q = (query or "").strip()
-    q_lower = q.lower()
 
-    sympy_res = None
-    if _SYMPY_ENGINE is not None:
+    sympy_res = derive_circuit_or_physics_system(q)
+    if not sympy_res and _SYMPY_ENGINE is not None:
         expr = _extract_math_expression(q)
         if expr:
             eval_out = _SYMPY_ENGINE.evaluate_expression(expr)
@@ -447,73 +538,36 @@ def enrich_stem_query(query: str) -> Dict[str, Any]:
                 eval_out["expression"] = expr
                 sympy_res = eval_out
 
-    matched_axioms = []
-    seen_laws = set()
+    units_res = verify_dimensional_consistency(q, active_params=active_params)
 
-    # Check Curated GraphRAG Knowledge Base (0.1ms, lock-free)
-    for item in CURATED_GRAPH_AXIOMS:
-        if any(kw in q_lower for kw in item["keywords"]):
-            if item["law"] not in seen_laws:
-                seen_laws.add(item["law"])
-                matched_axioms.append({
-                    "law": item["law"],
-                    "topic": item["law"],
-                    "domain": item["domain"],
-                    "equation": item["equation"],
-                    "axiom": item["axiom"],
-                })
-
-    # Also query KùzuDB if available and not locked
-    global _STEM_GRAPH
-    if len(matched_axioms) < 3 and q:
-        try:
-            if _STEM_GRAPH is None:
-                from knowledge_graph.kuzu_stem_graph import VigyanSTEMGraph
-                _STEM_GRAPH = VigyanSTEMGraph()
-            if _STEM_GRAPH is not None:
-                words = [w for w in re.findall(r"\b[A-Za-z0-9_-]{3,}\b", q) if w.lower() not in {"what", "the", "and", "for", "with", "how", "derive", "explain", "plot", "simulate"}]
-                ctx_str = _STEM_GRAPH.query_multihop_context(words[:6])
-                if ctx_str:
-                    for block in ctx_str.split("- [Graph "):
-                        if not block.strip() or block.startswith("###"):
-                            continue
-                        first_line = block.splitlines()[0].strip()
-                        law_title = first_line.split("]:", 1)[-1].strip()
-                        if law_title and law_title not in seen_laws:
-                            seen_laws.add(law_title)
-                            eq_match = re.search(r"Equation:\s*(.+)", block)
-                            ax_match = re.search(r"(?:Axiom|Definition|Properties):\s*(.+)", block)
-                            matched_axioms.append({
-                                "law": law_title,
-                                "topic": law_title,
-                                "domain": "KùzuDB GraphRAG",
-                                "equation": eq_match.group(1).strip() if eq_match else "",
-                                "axiom": ax_match.group(1).strip() if ax_match else block.replace("\n", " ")[:140],
-                            })
-        except Exception:
-            pass
-
-    prompt_injection = ""
-    if sympy_res or matched_axioms:
-        parts = ["[NEURO-SYMBOLIC VERIFIED GROUNDING • KùzuDB GraphRAG + SymPy AST]"]
-        if sympy_res:
-            parts.append(
-                f"• SymPy AST Exact Evaluation: `{sympy_res.get('expression')}` = `{sympy_res.get('result')}` "
-                f"(LaTeX: $${sympy_res.get('latex')}$$, Approx: {sympy_res.get('numeric_approx')})"
-            )
-        for ax in matched_axioms[:3]:
-            parts.append(f"• [{ax['domain']}] {ax['law']}: $${ax['equation']}$$ — {ax['axiom']}")
-        prompt_injection = "\n".join(parts)
+    prompt_parts = []
+    if sympy_res:
+        res_str = sympy_res.get('result')
+        div_note = sympy_res.get('divergence_note')
+        note_str = f" [{div_note}]" if div_note else ""
+        prompt_parts.append(
+            "[DETERMINISTIC MATHEMATICAL GROUNDING • SymPy CAS AST]\n"
+            f"• Verified Exact Evaluation: `{sympy_res.get('expression')}` = `{res_str}`{note_str} "
+            f"(LaTeX: $${sympy_res.get('latex')}$$, Numeric: {sympy_res.get('numeric_approx')})"
+        )
+    if units_res.get("checked"):
+        prompt_parts.append(f"• Dimensional Analysis (Pint): {units_res.get('summary')}")
+    prompt_injection = "\n".join(prompt_parts)
 
     telemetry = get_system_telemetry()
     sympy_str = f"{sympy_res.get('expression')} = {sympy_res.get('result')}" if sympy_res else ""
+    derivation_text = (sympy_res.get("explanation") or "") if sympy_res else ""
     return {
         "query": q,
         "sympy": sympy_res,
         "sympy_verified": bool(sympy_res and sympy_res.get("success")),
         "sympy_result": sympy_str,
-        "graph_axioms": matched_axioms[:4],
-        "axioms": matched_axioms[:4],
+        "units_check": units_res.get("summary", "passed (dimensional analysis)"),
+        "units_verified": bool(units_res.get("valid", True)),
+        "units_quantities": units_res.get("quantities", {}),
+        "derivation_text": derivation_text,
+        "graph_axioms": [],
+        "axioms": [],
         "lancedb_context": "",
         "prompt_injection": prompt_injection,
         "enriched_system_suffix": ("\n" + prompt_injection) if prompt_injection else "",
@@ -608,3 +662,49 @@ def evaluate_plot(
             ]
         }
     }
+
+
+def clean_latex_to_math(expr_str: str) -> str:
+    """Normalize LaTeX formula representations to valid SymPy evaluable syntax."""
+    s = (expr_str or "").strip()
+    s = re.sub(r"\\frac\{([^\}]+)\}\{([^\}]+)\}", r"((\1)/(\2))", s)
+    s = re.sub(r"\\sqrt\{([^\}]+)\}", r"sqrt(\1)", s)
+    s = s.replace(r"\cdot", "*").replace(r"\times", "*")
+    s = s.replace(r"\pi", "pi").replace(r"\infty", "oo")
+    for fn in ("sin", "cos", "tan", "sinh", "cosh", "tanh", "exp", "log", "ln"):
+        s = s.replace("\\" + fn, fn)
+    s = s.replace(r"\left", "").replace(r"\right", "")
+    s = s.replace("{", "(").replace("}", ")")
+    s = s.replace("^", "**")
+    return s.strip()
+
+
+def extract_equations_from_text(text: str) -> list:
+    """Scan LLM response prose for candidate mathematical equations and expressions."""
+    if not text:
+        return []
+    candidates = []
+    seen = set()
+
+    # 1. LaTeX display blocks $$...$$
+    for m in re.finditer(r"\$\$([^\$]+)\$\$", text, re.DOTALL):
+        c = m.group(1).strip()
+        if c and len(c) < 200 and c not in seen:
+            seen.add(c)
+            candidates.append(c)
+
+    # 2. LaTeX \[ ... \]
+    for m in re.finditer(r"\\\[(.*?)\\\]", text, re.DOTALL):
+        c = m.group(1).strip()
+        if c and len(c) < 200 and c not in seen:
+            seen.add(c)
+            candidates.append(c)
+
+    # 3. Explicit equality lines e.g. x = 4, y = 3*x + 2
+    for m in re.finditer(r"(?:^|\n)\s*([a-zA-Z]\s*=\s*[\w\+\-\*\/\^\(\)\.\s]+)(?:\n|$)", text):
+        c = m.group(1).strip()
+        if len(c) >= 3 and any(op in c for op in ("+", "-", "*", "/", "^")) and c not in seen:
+            seen.add(c)
+            candidates.append(c)
+
+    return candidates

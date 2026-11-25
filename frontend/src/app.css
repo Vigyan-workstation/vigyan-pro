@@ -36,7 +36,7 @@ html, body {
 
 /* ─── Text selection ───────────────────────────────── */
 ::selection {
-  background: rgba(255, 123, 95, 0.30);
+  background: rgba(249, 115, 22, 0.30);
   color: #ffffff;
 }
 
@@ -57,27 +57,111 @@ textarea {
   -webkit-app-region: no-drag;
 }
 
-/* ─── ExperimentLab Design System Tokens (v5.0.8) ────── */
-:root {
-  --bg:      #0A0A0B;
-  --surface: #111113;
-  --line:    rgba(255,255,255,.07);
-  --line-2:  rgba(255,255,255,.045);
-  --text:    #F1F1F3;
-  --text-2:  #9C9CA4;
-  --text-3:  #7C7C85;
-  --accent:  #FF7B5F;
-  --ok:      #3FB950;
-  --warn:    #D29922;
-  --err:     #E5534B;
+/* ─── Industrial Warm Amber-Orange & Obsidian Design Tokens ────── */
+:root, [data-theme="dark"] {
+  --bg:      #09090B;
+  --surface: #121215;
+  --surface-bubble: #141418;
+  --surface-bubble-user: #18181C;
+  --surface-card: #18181B;
+  --line:    rgba(255,255,255,.08);
+  --line-2:  rgba(255,255,255,.04);
+  --text:    #F4F4F5;
+  --text-2:  #A1A1AA;
+  --text-3:  #71717A;
+  --accent:  #F97316;
+  --ok:      #F97316;
+  --warn:    #F59E0B;
+  --err:     #EF4444;
   --font:    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --mono:    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   --t:       130ms cubic-bezier(.2,0,0,1);
   --r:       6px;
+  --spring-bounce: cubic-bezier(0.175, 0.885, 0.32, 1.15);
+  --spring-smooth: cubic-bezier(0.2, 0, 0, 1);
+  --spring-tight:  cubic-bezier(0.16, 1, 0.3, 1);
 
   /* Layout compatibility aliases */
   --guide-color: var(--line);
-  --guide-active: rgba(255, 123, 95, 0.40);
+  --guide-active: rgba(249, 115, 22, 0.40);
+}
+
+[data-theme="light"] {
+  --bg:      #FAFAF9;
+  --surface: #FFFFFF;
+  --surface-bubble: #FFFFFF;
+  --surface-bubble-user: #F4F4F5;
+  --surface-card: #F4F4F5;
+  --line:    rgba(0,0,0,.08);
+  --line-2:  rgba(0,0,0,.04);
+  --text:    #18181B;
+  --text-2:  #52525B;
+  --text-3:  #A1A1AA;
+  --accent:  #EA580C;
+  --ok:      #EA580C;
+  --warn:    #D97706;
+  --err:     #DC2626;
+  --font:    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono:    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --t:       130ms cubic-bezier(.2,0,0,1);
+  --r:       6px;
+  --spring-bounce: cubic-bezier(0.175, 0.885, 0.32, 1.15);
+  --spring-smooth: cubic-bezier(0.2, 0, 0, 1);
+  --spring-tight:  cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Layout compatibility aliases */
+  --guide-color: var(--line);
+  --guide-active: rgba(234, 88, 12, 0.40);
+}
+
+@keyframes springCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes springDrawerIn {
+  from {
+    opacity: 0.6;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes modalBarExpand {
+  from {
+    opacity: 0.7;
+    transform: translateY(4px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes casSealPulse {
+  0%   { box-shadow: 0 0 0 0 rgba(63, 185, 80, 0.6); }
+  60%  { box-shadow: 0 0 0 8px rgba(63, 185, 80, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(63, 185, 80, 0); }
+}
+
+@keyframes stepStagger {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes fadeUp {
@@ -99,6 +183,22 @@ textarea {
 @keyframes blink {
   0%, 100% { opacity: .85; }
   50%      { opacity: .18; }
+}
+
+.spring-card-in {
+  animation: springCardIn 280ms var(--spring-bounce) both;
+}
+
+.spring-drawer-in {
+  animation: springDrawerIn 220ms var(--spring-tight) both;
+}
+
+.modal-bar-expand {
+  animation: modalBarExpand 220ms var(--spring-tight) both;
+}
+
+.cas-seal-pulse {
+  animation: casSealPulse 950ms var(--spring-smooth) 1;
 }
 
 .animate-fade-up {
@@ -141,4 +241,25 @@ textarea {
 .katex {
   font-size: 1.05em !important;
   text-rendering: optimizeLegibility;
+  color: var(--text) !important;
+}
+
+/* ─── Transient Zoom HUD ───────────────────────────── */
+.zoom-hud {
+  position: fixed;
+  top: 48px;
+  right: 24px;
+  z-index: 9999;
+  padding: 6px 14px;
+  border-radius: var(--r);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  font-size: 11px;
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--accent);
+  pointer-events: none;
+  user-select: none;
+  animation: springCardIn 180ms var(--spring-tight) both;
 }

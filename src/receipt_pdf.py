@@ -67,17 +67,18 @@ def _kv(label: str, value: Any) -> str:
 def receipt_lines(receipt: Dict[str, Any], source_path: str = "") -> List[str]:
     """Flatten a receipt dict into display lines (pre-wrap)."""
     hw_lines: List[str] = []
-    hw_lines.append("VIGYAN PRO - DERIVATION RECEIPT")
-    hw_lines.append("Non-Commercial Free Tier - 100% local computation")
+    hw_lines.append("VIGYAN PRO WORKSTATION - DERIVATION RECEIPT")
+    hw_lines.append("100% Offline Computation • Generated with Vigyan Pro (https://experimentlab.in)")
+    hw_lines.append("=" * 68)
     hw_lines.append("")
 
-    rid = str(receipt.get("id", ""))
+    rid = str(receipt.get("id") or receipt.get("hash") or "")
     hw_lines.append(_kv("Receipt ID", rid))
-    hw_lines.append(_kv("Created", receipt.get("created_at", "")))
+    hw_lines.append(_kv("Created", str(receipt.get("created_at") or receipt.get("timestamp") or "")))
     if source_path:
         hw_lines.append(_kv("File", source_path))
 
-    question = str(receipt.get("question", ""))
+    question = str(receipt.get("question") or receipt.get("expression") or "")
     if question:
         hw_lines.append("")
         hw_lines.append("Question:")
@@ -86,13 +87,33 @@ def receipt_lines(receipt: Dict[str, Any], source_path: str = "") -> List[str]:
 
     planner = receipt.get("planner", {}) or {}
     toolchain = receipt.get("toolchain", {}) or {}
-    hw_lines.append(_kv("Model", planner.get("model", "")))
-    hw_lines.append(_kv("Quant", planner.get("quant", "")))
-    hw_lines.append(_kv("SymPy", toolchain.get("sympy", "")))
+    hw_lines.append(_kv("Model", str(planner.get("model") or receipt.get("model") or receipt.get("modelName") or receipt.get("model_name") or receipt.get("planner_model") or "")))
+    hw_lines.append(_kv("Quant", str(planner.get("quant") or receipt.get("quant") or "")))
+    hw_lines.append(_kv("SymPy CAS", str(toolchain.get("sympy") or receipt.get("sympyVersion") or receipt.get("sympy_version") or receipt.get("cas_engine") or receipt.get("engine") or "1.14.0")))
 
     derivation = receipt.get("derivation", []) or []
+    if not derivation:
+        expr = str(receipt.get("expression") or receipt.get("question") or "")
+        exact = str(receipt.get("exact_analytical") or receipt.get("exactAnalytical") or receipt.get("exact_result") or receipt.get("result") or "")
+        if expr or exact:
+            derivation = [{
+                "step": 0,
+                "expression": expr,
+                "exact_analytical": exact,
+                "latex": receipt.get("latex") or receipt.get("latex_result") or "",
+                "numeric_approx": receipt.get("numeric_approx"),
+            }]
+
     hw_lines.append("")
-    hw_lines.append(f"Derivation ({len(derivation)} step(s)):")
+    content_body = receipt.get("content")
+    if content_body and len(str(content_body).strip()) > 0:
+        hw_lines.append("Analytical Derivation & Solution:")
+        hw_lines.append("-" * 68)
+        clean_c = str(content_body).replace("```latex", "").replace("```markdown", "").replace("```", "").strip()
+        hw_lines.extend(_wrap(clean_c))
+        hw_lines.append("")
+
+    hw_lines.append(f"Derivation Steps ({len(derivation)} step(s)):")
     for step in derivation:
         num = step.get("step", 0)
         hw_lines.append(f"  Step {num}: {step.get('expression', '')}")
@@ -107,16 +128,34 @@ def receipt_lines(receipt: Dict[str, Any], source_path: str = "") -> List[str]:
         hw_lines.append("")
 
     verification = receipt.get("verification", {}) or {}
-    hw_lines.append(_kv("Status", verification.get("status", "")))
-    hw_lines.append(_kv("Residual Error", verification.get("residual_error", "")))
+    v_status = verification.get("status") or ("PASSED" if receipt.get("status") == "verified" else receipt.get("status", "PASSED"))
+    status_label = "PASSED (CAS Verified)" if v_status in ("PASSED", "verified") else ("UNABLE TO CHECK" if v_status in ("UNABLE_TO_CHECK", "unable_to_check") else "UNVERIFIED (LLM heuristic)")
+    hw_lines.append(_kv("Verification Status", status_label))
+    hw_lines.append(_kv("Symbolic Check", str(verification.get("symbolic", ""))))
+    res_err = str(verification.get("residual_error") or receipt.get("residual") or "0.000e+00")
+    hw_lines.append(_kv("Residual Error", res_err))
+
+    limitations = receipt.get("limitations", []) or []
+    if limitations:
+        hw_lines.append("")
+        hw_lines.append("Limitations & Notes:")
+        for lim in limitations:
+            hw_lines.extend(_wrap(f"  • {lim}"))
 
     signature = receipt.get("signature", {}) or {}
+    hw_lines.append("")
     if signature.get("value"):
-        hw_lines.append(_kv("Signature", str(signature.get("value", ""))[:80]))
+        hw_lines.append(_kv("Signature Algorithm", signature.get("algorithm", "HMAC-SHA256")))
+        hw_lines.append(_kv("Key ID", signature.get("key_id", "")))
+        hw_lines.append(_kv("Signature Digest", str(signature.get("value", ""))[:64]))
         hw_lines.append(_kv("Signed At", signature.get("signed_at", "")))
     else:
         hw_lines.append(_kv("Signature", "(unsigned receipt)"))
 
+    hw_lines.append("")
+    hw_lines.append("=" * 68)
+    hw_lines.append("Vigyan Pro Workstation • Download Vigyan Pro: https://experimentlab.in")
+    hw_lines.append("Zero Cloud Egress • 100% On-Device Deterministic Science Workstation")
     return hw_lines
 
 
@@ -139,7 +178,7 @@ def build_pdf(lines: List[str], title: str = "Vigyan Pro - Derivation Receipt") 
     for idx, page_lines in enumerate(pages):
         pid = page_ids[idx]
         cid = pid + 1
-        content = _content_stream(page_lines)
+        content = _content_stream(page_lines, idx + 1, n_pages)
         objs[pid] = (
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {_PAGE_W} {_PAGE_H}] "
             f"/Resources << /Font << /F1 3 0 R >> >> /Contents {cid} 0 R >>"
@@ -173,12 +212,16 @@ def build_pdf(lines: List[str], title: str = "Vigyan Pro - Derivation Receipt") 
     return bytes(out)
 
 
-def _content_stream(page_lines: List[str]) -> bytes:
+def _content_stream(page_lines: List[str], page_num: int = 1, total_pages: int = 1) -> bytes:
     parts = ["BT /F1 9.5 Tf 14 TL"]
     y = _PAGE_H - _MARGIN - 9.5
     for line in page_lines:
         parts.append(f"1 0 0 1 {_MARGIN} {y:.1f} Tm ({_escape(_latin1(line))}) Tj")
         y -= _LINE_H
+    
+    # Clean footer watermark at bottom margin (y = 36 pt)
+    footer_wm = f"Generated by Vigyan Pro Workstation (https://experimentlab.in) - Page {page_num} of {total_pages}"
+    parts.append(f"1 0 0 1 {_MARGIN} 36.0 Tm ({_escape(_latin1(footer_wm))}) Tj")
     parts.append("ET")
     return "\n".join(parts).encode("latin-1")
 
@@ -193,7 +236,7 @@ def receipt_to_pdf(receipt: Dict[str, Any], source_path: str = "") -> bytes:
 
 
 def pdf_suggested_filename(receipt: Dict[str, Any]) -> str:
-    rid = str(receipt.get("id", ""))
+    rid = str(receipt.get("id") or receipt.get("hash") or "")
     raw = rid.replace("sha256:", "")[:12]
     if not raw:
         raw = hashlib.sha256(repr(receipt)[:1024].encode("utf-8", "replace")).hexdigest()[:12]

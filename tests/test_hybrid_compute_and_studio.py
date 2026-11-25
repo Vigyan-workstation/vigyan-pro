@@ -121,10 +121,10 @@ class TestHybridComputeAndNeuroSymbolicStudio(unittest.TestCase):
         self.assertFalse(empty_res["sympy_verified"])
         self.assertEqual(empty_res["axioms"], [])
 
-        # Semiconductor + Physics axiom retrieval
+        # Pure CAS AST without hallucinated axioms
         semi_res = launch_desktop.enrich_stem_query("/semiconductor MOSFET band bending and Schrodinger wave")
-        self.assertGreaterEqual(len(semi_res["axioms"]), 1)
-        self.assertIn("KùzuDB", semi_res["enriched_system_suffix"])
+        self.assertEqual(len(semi_res["axioms"]), 0)
+        self.assertNotIn("KùzuDB", semi_res["enriched_system_suffix"])
 
         # Algebraic equation SymPy verification
         alg_res = launch_desktop.enrich_stem_query("Solve x^2 - 5*x + 6 = 0")
@@ -204,6 +204,43 @@ class TestHybridComputeAndNeuroSymbolicStudio(unittest.TestCase):
         # Verify legacy quad-master model is absent from model selection
         self.assertNotIn("vigyan:7b-quad-master", app_svelte)
         self.assertNotIn("vigyan:7b-quad-master", settings_svelte)
+
+    def test_zoom_engine_and_light_mode_tokens(self):
+        frontend_dir = ROOT / "frontend" / "src"
+        app_svelte = (frontend_dir / "App.svelte").read_text(encoding="utf-8")
+        app_css = (frontend_dir / "app.css").read_text(encoding="utf-8")
+        chat_svelte = (frontend_dir / "components" / "Chat.svelte").read_text(encoding="utf-8")
+
+        # Verify proportional zoom engine in App.svelte
+        self.assertIn("zoomLevel", app_svelte)
+        self.assertIn("showZoomHud", app_svelte)
+        self.assertIn("changeZoom", app_svelte)
+        self.assertIn("resetZoom", app_svelte)
+        self.assertIn("zoom-hud", app_css)
+
+        # Verify Light Mode tokens and elimination of hardcoded black
+        self.assertIn('[data-theme="light"]', app_css)
+        self.assertIn("bg-[var(--bg)]", chat_svelte)
+        self.assertNotIn('bg-[#000000]', chat_svelte)
+
+    def test_active_parameters_working_memory(self):
+        import bridge_server
+        bridge_server.clear_active_parameters()
+        self.assertEqual(bridge_server.get_active_parameters(), {})
+
+        bridge_server.set_active_parameter("m", "2.5 kg")
+        bridge_server.set_active_parameter("k", "50 N/m")
+        params = bridge_server.get_active_parameters()
+        self.assertEqual(params.get("m"), "2.5 kg")
+        self.assertEqual(params.get("k"), "50 N/m")
+
+        bridge_server.delete_active_parameter("m")
+        params = bridge_server.get_active_parameters()
+        self.assertNotIn("m", params)
+        self.assertEqual(params.get("k"), "50 N/m")
+
+        bridge_server.clear_active_parameters()
+        self.assertEqual(bridge_server.get_active_parameters(), {})
 
 
 if __name__ == "__main__":

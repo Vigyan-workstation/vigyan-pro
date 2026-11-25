@@ -6,40 +6,86 @@
   import Chat from "./components/Chat.svelte";
   import SettingsPanel from "./components/SettingsPanel.svelte";
   import ModelsDrawer, { type DownloadInfo } from "./components/ModelsDrawer.svelte";
-  import ArtifactStudio from "./components/ArtifactStudio.svelte";
   import ChatHistory from "./components/ChatHistory.svelte";
+  import ReceiptsArchive from "./components/ReceiptsArchive.svelte";
   import ReceiptInspector from "./components/ReceiptInspector.svelte";
+  import ArtifactStudio from "./components/ArtifactStudio.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
-  import { checkOllamaStatus, fetchTelemetry, DEFAULT_MODEL, getAgentHost, getVigyanToken } from "./lib/ollama";
+  import { checkOllamaStatus, DEFAULT_MODEL, getAgentHost, getVigyanToken } from "./lib/ollama";
   import { chatStore, type ReceiptMeta } from "./lib/chatStore.svelte";
   import { sessionStore } from "./lib/sessionStore.svelte";
   import { artifactStore } from "./lib/artifactStore.svelte";
 
   let settingsOpen = $state(false);
   let modelsOpen = $state(false);
+  let modelMenuOpen = $state(false);
   let paletteOpen = $state(false);
-  let ollamaConnected = $state(false);
+  let activeView = $state<"workbench" | "receipts" | "settings">("workbench");
   let model = $state(DEFAULT_MODEL);
   let activeModelName = $state<string>("");
   let fontSize = $state<"sm" | "md" | "lg">("md");
+  let inspectedReceipt = $state<ReceiptMeta | null>(null);
+  let recommendedLabel = $state<string>("Gemma 4 E2B (3.35 GB)");
+  let catalogModels = $state<any[]>([]);
+  let swappingModel = $state<string | null>(null);
 
-  // Licence acceptance (blocking first-run modal)
-  let licenceAccepted = $state(true);
+  // Theme state: "dark" (Pitch-Black Obsidian) | "light" (Academic Paper)
+  let theme = $state<"dark" | "light">((typeof window !== "undefined" && (localStorage.getItem("vigyan_theme") as "dark" | "light")) || "dark");
+
+  function toggleTheme() {
+    theme = theme === "dark" ? "light" : "dark";
+    if (typeof window !== "undefined") {
+      localStorage.setItem("vigyan_theme", theme);
+      document.documentElement.setAttribute("data-theme", theme);
+    }
+  }
+
+  $effect(() => {
+    if (typeof window !== "undefined") {
+      document.documentElement.setAttribute("data-theme", theme);
+    }
+  });
 
   // Session rail state
   let sessionId = $state<string>(Math.random().toString(36).slice(2, 12));
 
-  // Receipt inspector state
-  let activeReceipt = $state<ReceiptMeta | null>(null);
+  // Proportional Zoom Engine (0.7 - 1.8x)
+  let zoomLevel = $state<number>(
+    typeof window !== "undefined"
+      ? parseFloat(localStorage.getItem("vigyan_zoom") || "1.0")
+      : 1.0
+  );
+  let showZoomHud = $state(false);
+  let zoomHudTimer: any = null;
+
+  function triggerZoomHud() {
+    showZoomHud = true;
+    if (zoomHudTimer) clearTimeout(zoomHudTimer);
+    zoomHudTimer = setTimeout(() => {
+      showZoomHud = false;
+    }, 1200);
+  }
+
+  function changeZoom(delta: number) {
+    const next = Math.round((zoomLevel + delta) * 10) / 10;
+    zoomLevel = Math.max(0.7, Math.min(1.8, next));
+    if (typeof window !== "undefined") {
+      localStorage.setItem("vigyan_zoom", zoomLevel.toFixed(1));
+    }
+    triggerZoomHud();
+  }
+
+  function resetZoom() {
+    zoomLevel = 1.0;
+    if (typeof window !== "undefined") {
+      localStorage.setItem("vigyan_zoom", "1.0");
+    }
+    triggerZoomHud();
+  }
 
   let modelsDrawerRef = $state<any>(null);
   let installedCount = $state<number>(1);
   let activeDownload = $state<DownloadInfo | null>(null);
-
-  // Telemetry preserved for diagnostics & tooltip inspections
-  let ramUsedGb = $state<number>(1.8);
-  let ramTotalGb = $state<number>(7.0);
-  let ramPercent = $state<number>(26);
   let initialCheckDone = false;
 
   async function handlePauseDownload(dl: any) {
@@ -70,30 +116,6 @@
     } catch (e) {}
   }
 
-  async function handleSegmentClick(fname: string) {
-    try {
-      const host = getAgentHost();
-      const token = getVigyanToken();
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) headers["X-Vigyan-Token"] = token;
-      const res = await fetch(`${host}/api/models/swap`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ filename: fname })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        activeModelName = data.active_model || fname;
-        model = activeModelName;
-      } else {
-        // Model not installed or RAM exceeded: open drawer to let user download or view guidance
-        modelsOpen = true;
-      }
-    } catch {
-      modelsOpen = true;
-    }
-  }
-
   async function handleCancelDownload(dl: any) {
     try {
       const host = getAgentHost();
@@ -108,31 +130,10 @@
     } catch (e) {}
   }
 
-  function openReceipt(meta: ReceiptMeta) {
-    activeReceipt = meta;
-  }
-
-  async function acceptLicence() {
-    licenceAccepted = true;
-    try {
-      const host = getAgentHost();
-      const token = getVigyanToken();
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) headers["X-Vigyan-Token"] = token;
-      await fetch(`${host}/api/config`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ licence_accepted: true, accepted_at: new Date().toISOString() }),
-        signal: AbortSignal.timeout(4000),
-      });
-    } catch {}
-  }
-
   function newChat() {
     sessionStore.newSession(sessionId, chatStore.messages);
     sessionId = Math.random().toString(36).slice(2, 12);
     chatStore.clear();
-    activeReceipt = null;
   }
 
   function restoreSession(id: string) {
@@ -140,18 +141,66 @@
     if (msgs) {
       chatStore.messages = msgs;
       chatStore.save();
-      activeReceipt = null;
     }
   }
 
   const paletteCommands = $derived([
     { label: "New Chat", shortcut: "⌘N", action: newChat },
+    { label: "Workbench", shortcut: "⌘1", action: () => (activeView = "workbench") },
+    { label: "Receipts Archive", shortcut: "⌘2", action: () => (activeView = "receipts") },
     { label: "Intelligence Models", shortcut: "⌘⇧M", action: () => (modelsOpen = true) },
     { label: "Settings", shortcut: "⌘,", action: () => (settingsOpen = true) },
-    ...(activeReceipt
-      ? [{ label: "Re-run Verification", shortcut: "", action: () => openReceipt(activeReceipt!) }]
-      : []),
   ]);
+
+  function openReceiptInspector(meta: ReceiptMeta) {
+    artifactStore.closeArtifact();
+    inspectedReceipt = meta;
+  }
+
+  function openCanvasFromMessage(msg: {
+    id: string;
+    content: string;
+    receiptStatus?: string;
+    receiptMeta?: ReceiptMeta;
+  }) {
+    inspectedReceipt = null;
+    artifactStore.openArtifact({
+      id: msg.id,
+      title: msg.receiptMeta?.expression
+        ? `Derivation · ${msg.receiptMeta.expression.slice(0, 32)}`
+        : "STEM Derivation Studio",
+      type: "derivation",
+      content: msg.content,
+      latexSource: msg.content,
+      sympyResidual: msg.receiptMeta?.residual,
+      verified: msg.receiptStatus === "verified",
+      receiptStatus: (msg.receiptStatus as any) || "unverified",
+      createdAt: Date.now(),
+    });
+  }
+
+  async function quickSwapModel(filename: string) {
+    modelMenuOpen = false;
+    if (swappingModel) return;
+    swappingModel = filename;
+    try {
+      const host = getAgentHost();
+      const token = getVigyanToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["X-Vigyan-Token"] = token;
+      const res = await fetch(`${host}/api/models/swap`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ filename }),
+      });
+      if (res.ok) {
+        model = filename;
+        activeModelName = filename;
+      }
+    } catch {} finally {
+      swappingModel = null;
+    }
+  }
   // Keep the session rail in sync with the live message array.
   $effect(() => {
     if (chatStore.messages.length > 0 && sessionId) {
@@ -171,7 +220,22 @@
 
     const handleGlobalKeydown = (e: KeyboardEvent) => {
       const isMeta = e.metaKey || e.ctrlKey;
-      if (isMeta && e.key.toLowerCase() === "k") {
+      if (isMeta && (e.key === "=" || e.key === "+")) {
+        e.preventDefault();
+        changeZoom(0.1);
+      } else if (isMeta && (e.key === "-" || e.key === "_")) {
+        e.preventDefault();
+        changeZoom(-0.1);
+      } else if (isMeta && e.key === "0") {
+        e.preventDefault();
+        resetZoom();
+      } else if (isMeta && e.key === "1") {
+        e.preventDefault();
+        activeView = "workbench";
+      } else if (isMeta && (e.key === "2" || (e.shiftKey && e.key.toLowerCase() === "r"))) {
+        e.preventDefault();
+        activeView = "receipts";
+      } else if (isMeta && e.key.toLowerCase() === "k") {
         e.preventDefault();
         paletteOpen = !paletteOpen;
       } else if (isMeta && e.key.toLowerCase() === "n" && !e.shiftKey) {
@@ -184,48 +248,28 @@
         e.preventDefault();
         settingsOpen = !settingsOpen;
       } else if (isMeta && e.key.toLowerCase() === "w") {
-        if (modelsOpen || settingsOpen || paletteOpen || artifactStore.activeArtifact) {
+        if (modelsOpen || settingsOpen || paletteOpen || modelMenuOpen || inspectedReceipt || artifactStore.activeArtifact) {
           e.preventDefault();
           if (modelsOpen) modelsOpen = false;
           if (settingsOpen) settingsOpen = false;
           if (paletteOpen) paletteOpen = false;
+          if (modelMenuOpen) modelMenuOpen = false;
+          if (inspectedReceipt) inspectedReceipt = null;
           if (artifactStore.activeArtifact) artifactStore.closeArtifact();
         }
       } else if (e.key === "Escape") {
         if (paletteOpen) paletteOpen = false;
         if (modelsOpen) modelsOpen = false;
         if (settingsOpen) settingsOpen = false;
+        if (modelMenuOpen) modelMenuOpen = false;
+        if (inspectedReceipt) inspectedReceipt = null;
         if (artifactStore.activeArtifact) artifactStore.closeArtifact();
       }
     };
     window.addEventListener("keydown", handleGlobalKeydown);
 
-    // Licence acceptance gate (personal non-commercial free tier)
-    (async () => {
-      try {
-        const host = getAgentHost();
-        const token = getVigyanToken();
-        const headers: Record<string, string> = {};
-        if (token) headers["X-Vigyan-Token"] = token;
-        const res = await fetch(`${host}/api/config`, { headers, signal: AbortSignal.timeout(4000) });
-        if (res.ok) {
-          const cfg = await res.json();
-          licenceAccepted = !!cfg.licence_accepted;
-        }
-      } catch {}
-    })();
-
     const check = async () => {
-      ollamaConnected = await checkOllamaStatus();
-      const tel = await fetchTelemetry();
-      if (tel) {
-        const ramP = tel.ram_used_pct ?? tel.ram_pct;
-        if (ramP !== undefined) ramPercent = Math.round(ramP);
-        if (tel.ram_total_gb) ramTotalGb = Math.round(tel.ram_total_gb * 10) / 10;
-        if (tel.ram_avail_gb) {
-          ramUsedGb = Math.round((ramTotalGb - tel.ram_avail_gb) * 10) / 10;
-        }
-      }
+      await checkOllamaStatus();
 
       // Check models catalog and first-run state
       try {
@@ -237,8 +281,16 @@
         if (catRes.ok) {
           const catData = await catRes.json();
           installedCount = catData.installed_count ?? 1;
+          catalogModels = catData.models || [];
+          if (catData.recommended_filename) {
+            const recItem = catalogModels.find((m: any) => m.filename === catData.recommended_filename);
+            if (recItem) {
+              recommendedLabel = `${recItem.name} (${recItem.size_formatted})`;
+            }
+          }
           if (catData.active_filename) {
             activeModelName = catData.active_filename;
+            model = catData.active_filename;
           }
           if (catData.downloads) {
             const dl = Object.values(catData.downloads as Record<string, DownloadInfo>).find(
@@ -263,112 +315,117 @@
       window.removeEventListener("keydown", handleGlobalKeydown);
     };
   });
+
+  function formatModelPill(name: string): string {
+    if (!name) return installedCount === 0 ? "No Engine" : "Gemma 4 E2B";
+    const low = name.toLowerCase();
+    if (low.includes("e2b") || low.includes("2b")) return "Gemma 4 E2B";
+    if (low.includes("e4b") || low.includes("4b")) return "Gemma 4 E4B";
+    if (low.includes("vigyan") || low.includes("7b")) return "Vigyan 7B";
+    return name.replace(".gguf", "");
+  }
 </script>
 
 <div
-  class="h-screen w-screen bg-[var(--bg)] text-[#f3f4f6] overflow-hidden font-sans"
-  style="display: grid; grid-template-rows: 44px 1fr; grid-template-columns: 220px minmax(0, 1fr){activeReceipt ? ' 264px' : ''};"
+  class="h-screen w-screen bg-[var(--bg)] text-[var(--text)] overflow-hidden font-sans"
+  style="zoom: {zoomLevel}; display: grid; grid-template-rows: 38px 1fr; grid-template-columns: 220px minmax(0, 1fr);"
 >
 
-  <!-- Titlebar: 44px top-bar spanning the full grid width -->
-  <header class="h-11 flex items-center justify-between px-4 border-b border-[var(--guide-color)] bg-[#020408]/90 backdrop-blur-md z-30 select-none" style="grid-column: 1 / -1;">
+  <!-- Transient Zoom Level HUD -->
+  {#if showZoomHud}
+    <div class="zoom-hud">
+      Zoom: {Math.round(zoomLevel * 100)}%
+    </div>
+  {/if}
 
-    <!-- Left: Refined Brand Identity -->
-    <div class="flex items-center gap-2.5">
-      <div class="w-5 h-5 rounded bg-white/[0.06] border border-white/15 flex items-center justify-center shadow-inner">
-        <svg class="w-3 h-3 text-[#10b981]" viewBox="0 0 100 100" fill="currentColor">
-          <polygon points="50,90 20,20 38,20 50,65 62,20 80,20" />
-        </svg>
-      </div>
-      <span class="text-[13px] font-semibold tracking-tight text-white">Vigyan Pro</span>
-      <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/[0.04] border border-white/10 text-emerald-400">v5.0.8</span>
+  <!-- Minimal Hardware Titlebar: 38px Clean Bar -->
+  <header class="h-[38px] flex items-center justify-between px-4 border-b border-[var(--line)] bg-[var(--surface)] select-none text-xs font-mono relative z-30" style="grid-column: 1 / -1;">
+
+    <!-- Left: Minimal Monospace Brand with Warm Amber Dot -->
+    <div class="flex items-center gap-2">
+      <span class="text-[13px] font-semibold tracking-tight text-[var(--text)] font-sans">Vigyan Pro <span class="text-[10px] font-mono text-[var(--text-3)] font-normal">v6.0</span></span>
+      <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" title="Air-gapped offline runtime"></span>
     </div>
 
-    <!-- Center: 3-Model Segmented Switcher & Live Engine Status -->
-    <div class="hidden sm:flex items-center gap-2.5">
-      <nav class="flex items-center p-0.5 rounded-full bg-white/[0.04] border border-white/[0.08]" aria-label="Sovereign model switcher">
-        {#each [
-          { id: "4b", label: "4B Daily", fname: "gemma-4-e4b-qat-q4-0.gguf" },
-          { id: "7b", label: "7B Production", fname: "vigyan-7b-quad-master-q4_k_m.gguf" },
-          { id: "12b", label: "12B Advanced", fname: "gemma-4-12b-qat-q4-0.gguf" }
-        ] as seg}
-          {@const isActive = Boolean(activeModelName && (activeModelName.toLowerCase().includes(seg.id) || activeModelName.toLowerCase().includes(seg.fname.toLowerCase())))}
-          <button
-            onclick={() => handleSegmentClick(seg.fname)}
-            class="px-2.5 py-0.5 rounded-full text-[11px] font-mono transition-all cursor-pointer {isActive
-              ? 'bg-white/15 text-white font-medium shadow-sm'
-              : 'text-neutral-400 hover:text-white hover:bg-white/[0.05]'}"
-            title="Switch to {seg.label} (Click to activate or download)"
-          >
-            {seg.label}
-          </button>
-        {/each}
-      </nav>
+    <!-- Center: Sleek Single-Pill Active Model Switcher -->
+    <div class="relative flex items-center">
+      <button
+        onclick={() => (modelMenuOpen = !modelMenuOpen)}
+        class="flex items-center gap-1.5 px-3 py-1 rounded-[var(--r)] bg-[var(--surface-card)] hover:bg-[var(--line)] text-[11px] text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] transition-all cursor-pointer font-mono"
+        title="Active computation model — click to switch or open vault"
+      >
+        {#if swappingModel}
+          <span class="w-2 h-2 rounded-full border border-[var(--accent)] border-t-transparent animate-spin"></span>
+          <span>Loading {formatModelPill(swappingModel)}…</span>
+        {:else}
+          <span>{formatModelPill(activeModelName)}</span>
+          <span class="text-[9px] text-[var(--text-3)]">▾</span>
+        {/if}
+      </button>
 
-      {#if activeDownload && (activeDownload.status === "downloading" || activeDownload.status === "starting")}
-        <button
-          onclick={() => (modelsOpen = true)}
-          class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/10 border border-sky-500/25 text-[10px] font-mono text-sky-400 cursor-pointer animate-pulse"
-          title="Downloading {activeDownload.name || activeDownload.filename}: {activeDownload.progress_pct.toFixed(0)}%"
-        >
-          <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
-          <span>⬇ {activeDownload.progress_pct.toFixed(0)}%</span>
-        </button>
-      {:else}
+      {#if modelMenuOpen}
         <div
-          class="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono text-neutral-500"
-          title="RAM: {ramUsedGb}G / {ramTotalGb}G ({ramPercent}%)"
-        >
-          <span
-            class="w-1.5 h-1.5 rounded-full {ollamaConnected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}"
-          ></span>
-          <span>{ollamaConnected ? (activeModelName ? 'Offline' : 'No Model') : 'Connecting'}</span>
+          role="presentation"
+          onclick={() => (modelMenuOpen = false)}
+          class="fixed inset-0 z-30"
+        ></div>
+        <div class="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 w-64 rounded-[var(--r)] bg-[var(--surface)] border border-[var(--line)] shadow-xl z-40 py-1.5 text-xs font-mono">
+          <div class="px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-3)] border-b border-[var(--line-2)] mb-1">
+            4-Bit Sovereign Fleet
+          </div>
+          {#each catalogModels as m (m.filename)}
+            {@const isAct = m.is_active || m.filename === activeModelName}
+            <button
+              type="button"
+              onclick={() => {
+                if (m.is_installed) quickSwapModel(m.filename);
+                else {
+                  modelMenuOpen = false;
+                  modelsOpen = true;
+                }
+              }}
+              class="w-full px-3 py-1.5 text-left flex items-center justify-between hover:bg-[var(--line-2)] transition-colors cursor-pointer"
+            >
+              <span class="truncate {isAct ? 'text-[var(--text)] font-semibold' : 'text-[var(--text-2)]'}">{m.name}</span>
+              <span class="text-[10px] shrink-0 ml-2 {isAct ? 'text-[var(--accent)]' : m.is_installed ? 'text-[var(--ok)]' : 'text-[var(--text-3)]'}">
+                {isAct ? "Active" : m.is_installed ? "Swap" : m.size_formatted}
+              </span>
+            </button>
+          {/each}
+          <div class="mt-1 pt-1 border-t border-[var(--line-2)] px-2">
+            <button
+              type="button"
+              onclick={() => {
+                modelMenuOpen = false;
+                modelsOpen = true;
+              }}
+              class="w-full px-2 py-1.5 rounded text-left text-[11px] text-[var(--accent)] hover:bg-[var(--line-2)] transition-colors cursor-pointer"
+            >
+              Open Model Vault (⌘O) →
+            </button>
+          </div>
         </div>
       {/if}
     </div>
 
-    <!-- Right: Frictionless Executive Actions -->
+    <!-- Right: Minimal Theme & Settings -->
     <div class="flex items-center gap-1.5">
-      {#if chatStore.messages.length > 0}
-        <button
-          onclick={newChat}
-          class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono text-[#9ca3af] hover:text-white hover:bg-white/[0.05] transition-all cursor-pointer border border-transparent"
-          title="Start fresh conversation (Cmd+N)"
-        >
-          <span>+ New</span>
-        </button>
-      {/if}
-
-      <!-- Direct Models Drawer Button -->
       <button
-        onclick={() => (modelsOpen = !modelsOpen)}
-        class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono text-[#9ca3af] hover:text-white hover:bg-white/[0.05] transition-all cursor-pointer border border-transparent"
-        title="Intelligence Models (Cmd+Shift+M or Cmd+O)"
+        type="button"
+        onclick={toggleTheme}
+        class="w-7 h-7 flex items-center justify-center rounded-[var(--r)] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] transition-colors cursor-pointer text-xs"
+        title="Toggle light/dark theme"
       >
-        <svg class="w-3.5 h-3.5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-          <line x1="8" y1="21" x2="16" y2="21"></line>
-          <line x1="12" y1="17" x2="12" y2="21"></line>
-        </svg>
-        <span class="hidden md:inline">Models</span>
-        {#if installedCount > 0}
-          <span class="text-[9px] px-1 rounded-full bg-white/10 text-neutral-300 font-mono">{installedCount}</span>
-        {/if}
+        {theme === "dark" ? "☼" : "🌙"}
       </button>
 
       <button
         onclick={() => (settingsOpen = !settingsOpen)}
-        class="w-7 h-7 flex items-center justify-center rounded-lg text-[#9ca3af] hover:text-white hover:bg-white/[0.05] transition-all cursor-pointer"
+        class="w-7 h-7 flex items-center justify-center rounded-[var(--r)] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] transition-colors cursor-pointer text-xs"
         aria-label="Preferences"
-        title="Preferences (Cmd+,)"
+        title="Preferences (⌘,)"
       >
-        <svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5">
-          <path
-            fill-rule="evenodd"
-            d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z"
-            clip-rule="evenodd"
-          />
-        </svg>
+        ⚙
       </button>
     </div>
   </header>
@@ -378,58 +435,69 @@
   <div class="h-full min-h-0 overflow-hidden">
     <ChatHistory
       activeSessionId={sessionId}
-      onSelectSession={restoreSession}
-      onNewChat={newChat}
+      {activeView}
+      onSelectView={(v) => (activeView = v)}
+      onSelectSession={(id) => {
+        activeView = "workbench";
+        restoreSession(id);
+      }}
+      onNewChat={() => {
+        activeView = "workbench";
+        newChat();
+      }}
     />
   </div>
 
-  <!-- Center: Chat_View (grid row 2, column 2) with optional split Artifact Studio -->
-  <main class="min-h-0 min-w-0 overflow-hidden relative w-full h-full flex flex-row" style="grid-column: 2;">
-    <!-- Sovereign Dialogue Stream -->
-    <div class="h-full flex-1 min-w-[360px] overflow-hidden transition-all duration-300">
-      <Chat
-        {model}
-        {fontSize}
-        {installedCount}
-        {activeDownload}
-        onSelectModel={(m) => {
-          model = m;
-          activeModelName = m;
-        }}
-        onStartDownload={() => {
-          if (modelsDrawerRef?.downloadFlagship) {
-            modelsDrawerRef.downloadFlagship();
-          }
-        }}
-        onOpenModels={() => (modelsOpen = true)}
-        onPauseDownload={handlePauseDownload}
-        onResumeDownload={handleResumeDownload}
-        onCancelDownload={handleCancelDownload}
-        onReceiptReady={openReceipt}
-      />
+  <!-- Center: Main Workspace (grid row 2, column 2) -->
+  <main class="min-h-0 min-w-0 overflow-hidden relative w-full h-full flex" style="grid-column: 2;">
+    <div class="flex-1 min-w-0 h-full overflow-hidden flex flex-col">
+      {#if activeView === "workbench"}
+        <!-- Sovereign Dialogue Stream -->
+        <div class="h-full w-full overflow-hidden">
+          <Chat
+            {model}
+            {fontSize}
+            {installedCount}
+            {recommendedLabel}
+            {activeDownload}
+            onStartDownload={() => {
+              if (modelsDrawerRef?.downloadFlagship) {
+                modelsDrawerRef.downloadFlagship();
+              }
+            }}
+            onOpenModels={() => (modelsOpen = true)}
+            onPauseDownload={handlePauseDownload}
+            onResumeDownload={handleResumeDownload}
+            onCancelDownload={handleCancelDownload}
+            onReceiptClick={openReceiptInspector}
+            onOpenCanvas={openCanvasFromMessage}
+          />
+        </div>
+      {:else if activeView === "receipts"}
+        <!-- Persistent Receipts Archive Table View -->
+        <div class="h-full flex-1 min-w-0 overflow-hidden">
+          <ReceiptsArchive onInspectReceipt={openReceiptInspector} />
+        </div>
+      {/if}
     </div>
 
-    <!-- Sovereign Artifact Studio (Split Canvas) -->
+    <!-- Unified On-Demand Right Slide-Over: Overleaf Studio or Receipt Inspector -->
     {#if artifactStore.activeArtifact}
-      <div class="w-px bg-white/10 flex-shrink-0"></div>
-      <div class="h-full w-[50%] min-w-[420px] max-w-[70%] flex-shrink-0 animate-in slide-in-from-right-4 duration-200">
+      <aside class="w-[420px] max-w-[46vw] h-full border-l border-[var(--line)] bg-[var(--surface)] flex-shrink-0 overflow-hidden">
         <ArtifactStudio
           artifact={artifactStore.activeArtifact}
           onClose={() => artifactStore.closeArtifact()}
         />
-      </div>
+      </aside>
+    {:else if inspectedReceipt}
+      <aside class="w-[320px] max-w-[40vw] h-full border-l border-[var(--line)] bg-[var(--surface)] flex-shrink-0 overflow-hidden">
+        <ReceiptInspector
+          receipt={inspectedReceipt}
+          onClose={() => (inspectedReceipt = null)}
+        />
+      </aside>
     {/if}
   </main>
-
-  <!-- Right: Receipt_Inspector (264px, grid row 2, column 3; collapses when no receipt) -->
-  {#if activeReceipt}
-    <div class="h-full min-h-0 overflow-hidden">
-      <ReceiptInspector
-        receipt={activeReceipt}
-        onClose={() => (activeReceipt = null)}
-      />
-    </div>
-  {/if}
 
   <!-- Intelligence Models Slide-in Drawer -->
   <ModelsDrawer
@@ -447,6 +515,7 @@
       installedCount = cat.installedCount;
       if (cat.activeModelName) activeModelName = cat.activeModelName;
       if (cat.activeFilename) model = cat.activeFilename;
+      if (cat.recommendedLabel) recommendedLabel = cat.recommendedLabel;
     }}
   />
 
@@ -454,8 +523,6 @@
   <SettingsPanel
     open={settingsOpen}
     onClose={() => (settingsOpen = false)}
-    {activeModelName}
-    onOpenModels={() => (modelsOpen = true)}
     onFontSizeChange={(size) => (fontSize = size)}
   />
   <!-- Command Palette (⌘K / Ctrl+K) -->
@@ -464,30 +531,4 @@
     onClose={() => (paletteOpen = false)}
     commands={paletteCommands}
   />
-
-  <!-- Licence first-run gate (personal non-commercial free tier) -->
-  {#if !licenceAccepted}
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
-      <div
-        class="w-[440px] rounded-[var(--r)] bg-[var(--surface)] border border-[var(--line)] p-5 shadow-2xl"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="licence-title"
-      >
-        <h2 id="licence-title" class="text-[15px] font-semibold text-[var(--text)] mb-2">Licence — Personal, Non-Commercial Free Tier</h2>
-        <p class="text-[12px] text-[var(--text-2)] leading-relaxed mb-4">
-          This software runs 100% locally and never sends your queries or documents to the cloud.
-          It is licensed for personal, non-commercial use. Downloading a model confirms you accept
-          these terms and the upstream model licences.
-        </p>
-        <button
-          onclick={acceptLicence}
-          class="w-full py-2 rounded-[var(--r)] bg-[var(--accent)] text-black text-[12px] font-semibold hover:opacity-90 transition-all cursor-pointer"
-        >
-          I Understand
-        </button>
-      </div>
-    </div>
-  {/if}
-
 </div>

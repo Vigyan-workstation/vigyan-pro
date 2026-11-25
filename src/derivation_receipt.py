@@ -131,6 +131,8 @@ def generate_derivation_receipt(
     units_check: str = "passed (dimensional analysis)",
     seed: int = 42,
     temperature: float = 0.0,
+    status: str = "verified",
+    cas_error: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Creates a signed, hash-verifiable Derivation Receipt conforming to
@@ -167,10 +169,19 @@ def generate_derivation_receipt(
     if not model_hash:
         model_hash = hashlib.sha256(planner_model.encode("utf-8")).hexdigest()[:16]
 
+    v_status = "PASSED" if status == "verified" else ("UNABLE_TO_CHECK" if status == "unable_to_check" else "UNVERIFIED")
+    v_sym = (
+        f"passed (SymPy CAS {sympy_version} exact evaluation)"
+        if status == "verified"
+        else (f"unable to check: {cas_error}" if status == "unable_to_check" else "unverified: LLM heuristic without formal CAS proof")
+    )
+    v_residual = "0.000e+00" if status == "verified" else "N/A"
+
     body = {
         "receipt_version": RECEIPT_VERSION,
         "created_at": created_at,
         "question": question.strip(),
+        "status": status,
         "planner": {
             "model": planner_model,
             "quant": quant,
@@ -186,10 +197,10 @@ def generate_derivation_receipt(
         },
         "derivation": steps,
         "verification": {
-            "status": "PASSED",
-            "symbolic": f"passed (SymPy CAS {sympy_version} exact evaluation)",
+            "status": v_status,
+            "symbolic": v_sym,
             "units": units_check,
-            "residual_error": "0.000e+00"
+            "residual_error": v_residual
         },
         "assumptions": assumptions,
         "data_sources": ["deterministic-local-cas"],
@@ -208,7 +219,7 @@ def generate_derivation_receipt(
 
     body["id"] = body_id
     body["reproduce"] = {
-        "command": "vigyan verify receipt.json",
+        "command": "python3 src/derivation_receipt.py receipt.json",
         "expected_hash": body_id
     }
 
@@ -220,6 +231,90 @@ def generate_derivation_receipt(
         pass  # Unsigned receipt still carries hash + CAS verification.
 
     return body
+
+
+def _clean_expected_exact(raw_str: str) -> str:
+    """Sanitize derivation results by stripping equality assignments and trailing physical units."""
+    s = str(raw_str or "").strip()
+    if "=" in s and not s.startswith("Eq("):
+        s = s.split("=")[-1].strip()
+    for u in ("Joules", "Joule", " J", "m/s^2", "m/s", "N/m", "kg", "grams", "Pascals", "Pa", "Watts", " W", "Volts", " V", "Ohms", "Kelvin", " K"):
+        if s.endswith(u):
+            s = s[:-len(u)].strip()
+            break
+    return s or str(raw_str or "").strip()
+
+
+def _is_safe_receipt_ast(expr_str: str) -> bool:
+    """Validate receipt expression syntax via a strict AST allowlist before SymPy parsing."""
+    import ast
+    import re
+    s = (expr_str or "").strip()
+    if not s or len(s) > 1000:
+        return False
+    disallowed = {
+        "import", "eval", "exec", "open", "os", "sys", "subprocess",
+        "lambda", "globals", "locals", "getattr", "setattr", "delattr",
+        "system", "pty", "shutil", "compile", "breakpoint", "quit", "exit",
+    }
+    try:
+        tree = ast.parse(s, mode="eval")
+    except Exception:
+        return False
+    allowed_nodes = (
+        ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant,
+        ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow,
+        ast.FloorDiv, ast.Mod, ast.UAdd, ast.USub, ast.Name,
+        ast.Call, ast.Load, ast.Tuple, ast.List, ast.Dict,
+        ast.BitXor, ast.BitAnd, ast.Invert, ast.keyword,
+    )
+    for node in ast.walk(tree):
+        if not isinstance(node, allowed_nodes):
+            return False
+        if isinstance(node, ast.Attribute):
+            return False
+        if isinstance(node, ast.Name):
+            if node.id.startswith("__") or node.id.lower() in disallowed:
+                return False
+            if not re.match(r"^[a-zA-Z][a-zA-Z0-9_]*$", node.id):
+                return False
+    return True
+
+
+def _safe_sympy_parse(expr_str: str, sp: Any, parse_expr: Any, transformations: Any) -> Any:
+    """Parse a receipt math string inside an isolated local_dict with empty builtins."""
+    cleaned = str(expr_str or "").strip().replace("^", "**")
+    if not _is_safe_receipt_ast(cleaned):
+        raise ValueError(f"Disallowed syntax in receipt expression: {expr_str!r}")
+    local_dict = {
+        "x": sp.Symbol("x"), "y": sp.Symbol("y"), "z": sp.Symbol("z"),
+        "t": sp.Symbol("t"), "s": sp.Symbol("s"), "n": sp.Symbol("n", integer=True),
+        "k": sp.Symbol("k"), "a": sp.Symbol("a"), "b": sp.Symbol("b"),
+        "c": sp.Symbol("c"), "m": sp.Symbol("m"), "r": sp.Symbol("r"),
+        "R": sp.Symbol("R"), "L": sp.Symbol("L"), "C": sp.Symbol("C"),
+        "V": sp.Symbol("V"), "I": sp.Symbol("I"), "q": sp.Symbol("q"),
+        "C1": sp.Symbol("C1"), "C2": sp.Symbol("C2"),
+        "pi": sp.pi, "e": sp.E, "E": sp.E, "oo": sp.oo, "inf": sp.oo,
+        "I_imag": sp.I, "nan": sp.nan, "zoo": sp.zoo,
+        "sin": sp.sin, "cos": sp.cos, "tan": sp.tan, "asin": sp.asin, "acos": sp.acos, "atan": sp.atan,
+        "sinh": sp.sinh, "cosh": sp.cosh, "tanh": sp.tanh, "exp": sp.exp,
+        "log": sp.log, "ln": sp.log, "sqrt": sp.sqrt, "Abs": sp.Abs, "abs": sp.Abs,
+        "diff": sp.diff, "integrate": sp.integrate, "Integral": sp.Integral,
+        "solve": sp.solve, "simplify": sp.simplify, "expand": sp.expand,
+        "factor": sp.factor, "limit": sp.limit, "series": sp.series,
+        "dsolve": sp.dsolve, "Matrix": sp.Matrix, "Eq": sp.Eq,
+        "Derivative": sp.Derivative, "Function": sp.Function,
+        "Integer": sp.Integer, "Float": sp.Float, "Rational": sp.Rational, "Number": sp.Number,
+        "Symbol": sp.Symbol,
+    }
+    import ast
+    tree = ast.parse(cleaned, mode="eval")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id not in local_dict:
+            local_dict[node.id] = sp.Symbol(node.id)
+    if "dsolve" in cleaned or "Derivative" in cleaned:
+        local_dict["y"] = sp.Function("y")
+    return parse_expr(cleaned, local_dict=local_dict, global_dict={"__builtins__": {}}, transformations=transformations)
 
 
 def verify_derivation_receipt(receipt: Dict[str, Any]) -> Tuple[bool, str, Dict[str, Any]]:
@@ -270,6 +365,15 @@ def verify_derivation_receipt(receipt: Dict[str, Any]) -> Tuple[bool, str, Dict[
     if not derivation:
         return False, "Receipt contains no derivation steps to verify", {}
 
+    if receipt.get("status") in ("unable_to_check", "unverified") or receipt.get("verification", {}).get("status") in ("UNABLE_TO_CHECK", "UNVERIFIED"):
+        return True, f"Receipt cryptographic integrity verified. Status: {receipt.get('status', 'unable_to_check')} ({receipt.get('verification', {}).get('symbolic')})", {
+            "receipt_id": receipt_id,
+            "status": receipt.get("status", "unable_to_check"),
+            "planner_model": receipt.get("planner", {}).get("model"),
+            "signature_status": sig_note,
+            "audit_steps": []
+        }
+
     audit_steps = []
     for s in derivation:
         expr_str = s.get("expression")
@@ -279,15 +383,42 @@ def verify_derivation_receipt(receipt: Dict[str, Any]) -> Tuple[bool, str, Dict[
             return False, f"Step {s.get('step')} missing expression string", {}
 
         try:
-            parsed = parse_expr(expr_str, transformations=transformations)
+            parsed = _safe_sympy_parse(expr_str, sp, parse_expr, transformations)
             res = parsed.doit() if hasattr(parsed, "doit") else parsed
             res_str = str(res).strip()
             res_latex = sp.latex(res)
 
-            # Check mathematical equivalence
-            expected_parsed = parse_expr(expected_exact, transformations=transformations)
-            diff = sp.simplify(res - expected_parsed)
-            is_equivalent = (diff == 0)
+            # Check mathematical equivalence with sanitization
+            clean_expected = _clean_expected_exact(expected_exact)
+            expected_parsed = _safe_sympy_parse(clean_expected, sp, parse_expr, transformations)
+            diff = 0
+            if (
+                res == expected_parsed
+                or (res is sp.S.NaN and expected_parsed is sp.S.NaN)
+                or (str(res).strip().lower() == str(expected_parsed).strip().lower())
+                or (str(res).strip().lower() == clean_expected.lower())
+            ):
+                is_equivalent = True
+            else:
+                try:
+                    diff = sp.simplify(res - expected_parsed)
+                    is_equivalent = (diff == 0)
+                except Exception:
+                    is_equivalent = False
+
+                # Robust identity fallback: trig identities, complex expansions, or numerical residual < 1e-9
+                if not is_equivalent:
+                    try:
+                        if hasattr(res, "equals") and res.equals(expected_parsed):
+                            is_equivalent = True
+                            diff = 0
+                        else:
+                            num_diff = abs(float(sp.N(res - expected_parsed)))
+                            if num_diff < 1e-9:
+                                is_equivalent = True
+                                diff = num_diff
+                    except Exception:
+                        pass
 
             audit_steps.append({
                 "step": s.get("step"),

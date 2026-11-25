@@ -23,14 +23,14 @@ Vigyan is an offline scientific workstation that turns a STEM question into a ch
 
 ---
 
-## 🎯 Active Milestone: v5.0.8 (Stable Release)
+## 🎯 Active Milestone: v6.0.0 (Converged Sovereign Desktop)
 
-- [x] **Zero Local Compute Invariant**: Post-training, alignment, and GGUF quantization executed with zero local compute overhead.
-- [x] **Multi-OS Native Distribution**:
-  - Linux: Native `.deb` package (Debian/Ubuntu/Mint) and portable `.tar.gz`.
-  - macOS: Universal binary (.tar.gz) supporting Apple Silicon (M1–M4) and Intel with Gatekeeper `xattr` auto-clearing.
-  - Windows: Portable package with active unextracted ZIP preview trap and Inno Setup zero-admin installer (`ci/vigyan-pro-setup.iss`).
-  - Terminal CLI: Universal 1-liner installer (`curl -fsSL https://experimentlab.in/install.sh | bash`).
+- [x] **Zero Local Compute Invariant**: 3-model 4-bit sovereign catalog (`gemma:e2b`, `gemma:e4b`, `vigyan:7b`) with zero cloud egress.
+- [x] **Multi-OS & Multi-Hardware Distribution**:
+  - Linux: Native `.deb` package and portable `.tar.gz` with CUDA/Vulkan/CPU backend detection.
+  - macOS: Universal desktop runtime supporting Apple Metal (M1–M4) & Intel with Gatekeeper `xattr` clearing.
+  - Windows: Portable `.zip` & Inno Setup zero-admin desktop installer (`ci/vigyan-pro-setup.iss`) with CUDA/Vulkan/CPU support.
+  - Offline Audits: Headless `.rcpt.json` verification via `python3 src/derivation_receipt.py <file>` and UI drag-and-drop.
 - [x] **Wayland & Linux Display Hardening**: Automated `WEBKIT_DISABLE_DMABUF_RENDERER=1` and fallback backend negotiation on modern Linux (Ubuntu 24.04 / Fedora).
 
 ---

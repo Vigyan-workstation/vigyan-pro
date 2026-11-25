@@ -6,8 +6,13 @@
 
 set -e
 
-# 1. Dynamic discovery of Python runtime (prefer virtualenv with kuzu/sympy/WebKit2)
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# 1. Dynamic discovery of Python runtime (resolve symlinks first)
+SOURCE_PATH="${BASH_SOURCE[0]}"
+if command -v readlink >/dev/null 2>&1; then
+    RESOLVED="$(readlink -f "$SOURCE_PATH" 2>/dev/null || true)"
+    [ -n "$RESOLVED" ] && SOURCE_PATH="$RESOLVED"
+fi
+SCRIPT_DIR="$(cd "$(dirname "$SOURCE_PATH")" && pwd)"
 PYTHON_BIN="/usr/bin/python3"
 if [ -x "$SCRIPT_DIR/../.venv/bin/python" ]; then
     PYTHON_BIN="$SCRIPT_DIR/../.venv/bin/python"
@@ -27,9 +32,10 @@ for _sp in /usr/lib*/python3*/site-packages /usr/lib*/python3/dist-packages "$HO
 done
 
 # 3. Dynamic discovery of desktop runtime
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -f "$SCRIPT_DIR/../src/launch_desktop.py" ]; then
     exec "$PYTHON_BIN" "$SCRIPT_DIR/../src/launch_desktop.py" "$@"
+elif [ -f "$HOME/.local/share/vigyan-pro/src/launch_desktop.py" ]; then
+    exec "$PYTHON_BIN" "$HOME/.local/share/vigyan-pro/src/launch_desktop.py" "$@"
 elif [ -f "/opt/vigyan-pro/src/launch_desktop.py" ]; then
     exec "$PYTHON_BIN" "/opt/vigyan-pro/src/launch_desktop.py" "$@"
 else

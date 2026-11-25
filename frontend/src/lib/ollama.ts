@@ -3,7 +3,7 @@
 
 import { compressContext, isCompressionEnabled } from "./compression";
 
-export const DEFAULT_MODEL = "gemma:4b";
+export const DEFAULT_MODEL = "gemma:e4b";
 
 const STRIP_TOKENS = [
   "<answer>","</answer>","<solution>","</solution>",

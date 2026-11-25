@@ -1,5 +1,5 @@
 """
-Vigyan Pro Workstation — Hardware Profiler, Telemetry & RAM Governor (v5.0.8)
+Vigyan Pro Workstation — Hardware Profiler, Telemetry & RAM Governor (v6.0.0)
 Split from launch_desktop.py: hybrid GPU+CPU allocator, hardware discovery,
 system telemetry, and the out-of-memory safety governor.
 """
@@ -9,6 +9,7 @@ import re
 import glob
 import shutil
 import sys
+import time
 import subprocess
 import threading
 import logging

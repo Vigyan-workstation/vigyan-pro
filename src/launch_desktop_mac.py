@@ -30,10 +30,19 @@ def launch_mac():
     except Exception as exc:
         print(f"[Vigyan Pro] Warning: Neuro-Symbolic bridge init notice: {exc}", file=sys.stderr)
 
-    # 2. Start Embedded Llama Server Supervisor Daemon
+    # 2. Start Embedded Llama Server Supervisor Daemon + Background Watchdog
+    _stop_watchdog = threading.Event()
     try:
+        import threading
         from launch_desktop import ensure_llama_server, LLAMA_SUPERVISOR
         ensure_llama_server()
+        def _mac_watchdog():
+            while not _stop_watchdog.wait(5.0):
+                try:
+                    LLAMA_SUPERVISOR.check()
+                except Exception:
+                    pass
+        threading.Thread(target=_mac_watchdog, daemon=True).start()
         print("[Vigyan Pro] Embedded Llama Server Supervisor initialized")
     except Exception as exc:
         print(f"[Vigyan Pro] Sovereign engine notice: {exc}", file=sys.stderr)
@@ -41,6 +50,7 @@ def launch_mac():
     target_url = f"http://127.0.0.1:{port}/" if bridge_started else f"file://{os.path.abspath(index_path)}"
 
     def _cleanup():
+        _stop_watchdog.set()
         try:
             from launch_desktop import LLAMA_SUPERVISOR
             LLAMA_SUPERVISOR.stop()

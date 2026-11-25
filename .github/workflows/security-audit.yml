@@ -2,9 +2,9 @@ name: Security Audit & Air-Gap Compliance
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "v6.0-release" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "v6.0-release" ]
   schedule:
     - cron: '0 0 * * 1' # Weekly security audit
 
@@ -38,4 +38,4 @@ jobs:
 
       - name: Verify Content Security Policy Egress Restrictions
         run: |
-          grep -q "Content-Security-Policy.*127.0.0.1" src/dist/index.html && echo "✓ CSP strictly constrained to local loopback."
+          grep -q "Content-Security-Policy.*127.0.0.1" src/dist/index.html && ! grep -q "unsafe-eval" src/dist/index.html && echo "✓ CSP strictly constrained without unsafe-eval."

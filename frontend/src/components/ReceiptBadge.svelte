@@ -16,11 +16,11 @@
   } as const;
 </script>
 
-{#if status === "verified"}
+{#if status === "verified" || status === "unable_to_check"}
   <button
     type="button"
     onclick={() => onClick?.()}
-    title="Open the signed derivation receipt in the Receipt Inspector"
+    title={status === "verified" ? "Open the signed derivation receipt in the Receipt Inspector" : "View CAS limitations and why this could not be checked"}
     class="inline-flex items-center gap-1.5 text-[10px] font-mono px-1.5 py-0.5 rounded border {config[status].cls} cursor-pointer hover:brightness-125 transition-all receipt-pulse"
   >
     <span class="w-1 h-1 rounded-full {config[status].dot}"></span>
@@ -29,6 +29,7 @@
 {:else}
   <span
     role="status"
+    title="Generated from LLM heuristic weights without formal symbolic proof"
     class="inline-flex items-center gap-1.5 text-[10px] font-mono px-1.5 py-0.5 rounded border {config[status].cls}"
   >
     <span class="w-1 h-1 rounded-full {config[status].dot}"></span>

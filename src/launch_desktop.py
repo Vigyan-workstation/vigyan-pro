@@ -76,7 +76,7 @@ if sys.platform.startswith("linux"):
         os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 
 
-from llama_supervisor import LlamaServerSupervisor
+from llama_supervisor import LlamaServerSupervisor, find_available_port
 
 # ==============================================================================
 # 5. SPLIT-MODULE IMPORTS (v5.0.8 refactor: engine, hardware, models, bridge)
@@ -103,6 +103,7 @@ from stem_engine import (  # noqa: E402
     _extract_math_expression,
     enrich_stem_query,
     evaluate_plot,
+    extract_parameters,
 )
 from model_store import (  # noqa: E402
     CONFIG_FILE,
@@ -163,7 +164,7 @@ except ImportError:
 
 _init_cfg = load_user_config()
 LLAMA_SUPERVISOR = LlamaServerSupervisor(
-    port=8086,
+    port=find_available_port(8086),
     threads=_init_cfg.get("cpu_threads"),
     ctx_size=_init_cfg.get("context_window")
 )
@@ -174,7 +175,9 @@ def _ensure_user_desktop_icons():
     """Installs user-level desktop entry and hicolor icon so the Linux taskbar & dock always display the official V logo."""
     try:
         base_dir = os.path.dirname(os.path.abspath(__file__))
-        src_icon = os.path.join(base_dir, "..", "assets", "micro_logo_v.png")
+        src_icon = os.path.join(base_dir, "..", "assets", "icons", "vigyan-pro-256.png")
+        if not os.path.exists(src_icon):
+            src_icon = os.path.join(base_dir, "..", "assets", "micro_logo_v.png")
         if not os.path.exists(src_icon):
             src_icon = os.path.join(base_dir, "assets", "micro_logo_v.png")
         if not os.path.exists(src_icon):
@@ -183,22 +186,32 @@ def _ensure_user_desktop_icons():
         icon_dir = os.path.expanduser("~/.local/share/icons/hicolor/256x256/apps")
         os.makedirs(icon_dir, exist_ok=True)
         dest_icon = os.path.join(icon_dir, "vigyan-pro.png")
-        if not os.path.exists(dest_icon):
-            shutil.copyfile(src_icon, dest_icon)
+        shutil.copyfile(src_icon, dest_icon)
+        direct_icon = os.path.expanduser("~/.local/share/icons/vigyan-pro.png")
+        shutil.copyfile(src_icon, direct_icon)
 
         apps_dir = os.path.expanduser("~/.local/share/applications")
         os.makedirs(apps_dir, exist_ok=True)
         dest_desktop = os.path.join(apps_dir, "vigyan-pro.desktop")
-        
-        launch_script = os.path.abspath(os.path.join(base_dir, "..", "launch.sh"))
+
+        candidate_bins = [
+            os.path.abspath(os.path.join(base_dir, "..", "bin", "vigyan-pro")),
+            os.path.expanduser("~/.local/bin/vigyan-pro"),
+            "/usr/bin/vigyan-pro",
+            "/opt/vigyan-pro/bin/vigyan-pro",
+        ]
+        launch_bin = next((p for p in candidate_bins if os.path.isfile(p)), candidate_bins[0])
+        exec_cmd = f'"{launch_bin}"' if " " in launch_bin else launch_bin
         desktop_content = f"""[Desktop Entry]
 Type=Application
 Name=Vigyan Pro
-Comment=Sovereign Offline AI Studio & STEM Computational Engine
-Exec="{launch_script}"
+Comment=Sovereign Offline STEM Workstation with SymPy CAS & Local AI
+Exec={exec_cmd} %U
+TryExec={launch_bin}
 Icon=vigyan-pro
 Terminal=false
 Categories=Science;Math;Development;Education;
+StartupNotify=true
 StartupWMClass=vigyan-pro
 """
         with open(dest_desktop, "w", encoding="utf-8") as f:
@@ -222,9 +235,17 @@ def ensure_llama_server() -> None:
         print(f"[WARN] could not start llama-server: {exc}", file=sys.stderr)
 
 
+_watch_lock = threading.Lock()
+
 def _watch_llama_server() -> bool:
-    """GLib timer callback: restart a crashed llama-server child. True keeps the timer."""
-    LLAMA_SUPERVISOR.check()
+    """GLib timer callback: run llama-server watchdog off the GTK UI thread."""
+    if _watch_lock.acquire(blocking=False):
+        def _run_check():
+            try:
+                LLAMA_SUPERVISOR.check()
+            finally:
+                _watch_lock.release()
+        threading.Thread(target=_run_check, daemon=True).start()
     return True
 
 
@@ -252,6 +273,9 @@ def main():
         gi.require_version('Gtk', '3.0')
         gi.require_version('WebKit2', '4.1')
         from gi.repository import Gtk, WebKit2, Gdk, GdkPixbuf, GLib
+        # Set Wayland/XDG app_id BEFORE Gtk.init_check() so taskbars/docks bind to vigyan-pro.desktop
+        GLib.set_prgname("vigyan-pro")
+        GLib.set_application_name("Vigyan Pro")
         _initialized, _ = Gtk.init_check()
         if not _initialized:
             raise RuntimeError("Gtk display initialization failed (no active X11 or Wayland display)")
@@ -345,22 +369,12 @@ def main():
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, Gtk.main_quit)
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, Gtk.main_quit)
 
-    # Wayland / XDG application identity mapping
-    GLib.set_prgname("vigyan-pro")
-    GLib.set_application_name("Vigyan Pro")
-
     # Initialize hardware topology cache, Ollama daemon, and Neuro-Symbolic bridge
     _discover_static_hardware()
     ensure_llama_server()
     bridge_port = start_neuro_symbolic_bridge_server(8085) or 8085
 
     _ensure_user_desktop_icons()
-    try:
-        from gi.repository import GLib
-        GLib.set_prgname("vigyan-pro")
-        GLib.set_application_name("Vigyan Pro")
-    except Exception:
-        pass
 
     win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
     try:
@@ -466,14 +480,22 @@ def main():
             action = decision.get_navigation_action()
             req = action.get_request()
             uri = req.get_uri() if req else ""
-            if uri.startswith(f"http://127.0.0.1:{bridge_port}") or uri.startswith(f"http://localhost:{bridge_port}") or uri.startswith("file://") or uri.startswith("about:blank"):
+            if (
+                uri.startswith(f"http://127.0.0.1:{bridge_port}")
+                or uri.startswith(f"http://localhost:{bridge_port}")
+                or uri.startswith("file://")
+                or uri.startswith("about:blank")
+                or uri.startswith("blob:")
+                or uri.startswith("data:")
+            ):
                 return False
             decision.ignore()
-            try:
-                import webbrowser
-                webbrowser.open(uri)
-            except Exception:
-                pass
+            if uri.startswith("http://") or uri.startswith("https://"):
+                try:
+                    import webbrowser
+                    webbrowser.open(uri)
+                except Exception:
+                    pass
             return True
         return False
 
@@ -563,7 +585,7 @@ def main():
         time.sleep(2.0)  # Wait for UI window to finish layout
         try:
             pw_req = urllib.request.Request(
-                "http://127.0.0.1:8086/health",
+                f"http://{LLAMA_SUPERVISOR.host}:{LLAMA_SUPERVISOR.port}/health",
                 headers={"Content-Type": "application/json"}
             )
             with urllib.request.urlopen(pw_req, timeout=5.0) as pw_resp:

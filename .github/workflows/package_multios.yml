@@ -80,7 +80,7 @@ jobs:
 
           ls -lh bin/
 
-      - name: Download Sovereign Model Weights (2.5 GB)
+      - name: Download Sovereign Model Weights (Gemma 4 E2B 4-Bit)
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
@@ -90,10 +90,10 @@ jobs:
           from huggingface_hub import hf_hub_download
 
           token = os.environ.get('HF_TOKEN')
-          print('Downloading gemma-4-e4b-qat-q4-0.gguf from Hugging Face...')
+          print('Downloading gemma-4-E2B_q4_0-it.gguf from Hugging Face...')
           path = hf_hub_download(
-              repo_id='Experimentlab/Vigyan-Models-GGUF',
-              filename='gemma-4-e4b-qat-q4-0.gguf',
+              repo_id='google/gemma-4-E2B-it-qat-q4_0-gguf',
+              filename='gemma-4-E2B_q4_0-it.gguf',
               local_dir='models',
               token=token
           )
@@ -106,7 +106,7 @@ jobs:
           VERSION="${{ github.event.inputs.version || github.ref_name }}"
           VERSION="${VERSION#v}"
           echo "Packaging version: $VERSION"
-          export MODEL_SOURCE="$PWD/models/gemma-4-e4b-qat-q4-0.gguf"
+          export MODEL_SOURCE="$PWD/models/gemma-4-E2B_q4_0-it.gguf"
           chmod +x package.sh bin/vigyan-pro
           ./package.sh "$VERSION" --bundle-weights
 
@@ -127,5 +127,5 @@ jobs:
             echo "Creating new private release $TAG_NAME..."
             gh release create "$TAG_NAME" dist/* \
               --title "Vigyan Pro Desktop $TAG_NAME (Enterprise Offline Edition)" \
-              --notes "Sovereign Air-Gapped Multi-OS Build (Gemma 4 E4B Daily Bundled Weights + Multi-Platform Companion Binaries). 100% Private."
+              --notes "Sovereign Air-Gapped Multi-OS Build (Gemma 4 E2B 4-Bit Bundled Weights + Multi-Platform Companion Binaries). 100% Private."
           fi

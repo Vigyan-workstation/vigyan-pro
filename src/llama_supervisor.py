@@ -26,12 +26,8 @@ logger = logging.getLogger(__name__)
 # Direct loopback opener to bypass any ambient HTTP_PROXY / http_proxy settings for loopback endpoints
 _DIRECT_LOOPBACK_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-# Whitelist of strictly authorized production models
-ALLOWED_SOVEREIGN_MODELS = {
-    "gemma-4-e4b-qat-q4-0.gguf",             # Daily STEM (4B)
-    "vigyan-7b-quad-master-q4_k_m.gguf",     # Production STEM (7B)
-    "gemma-4-12b-qat-q4-0.gguf"              # Advanced Reasoning (12B)
-}
+# Whitelist of strictly authorized production models (imported from sovereign catalog)
+from model_store import ALLOWED_SOVEREIGN_MODELS
 
 _LIBC = None
 if sys.platform.startswith("linux"):
@@ -81,6 +77,7 @@ def detect_hardware_profile() -> dict:
             pass
         return {
             "tier": "apple_silicon",
+            "gpu_backend": "metal",
             "device": "Apple Silicon Metal",
             "total_ram_gb": total_ram,
             "avail_ram_gb": avail_ram,
@@ -93,6 +90,7 @@ def detect_hardware_profile() -> dict:
     # NVIDIA CUDA detection
     vram_gb = 0.0
     gpu_name = "CPU / Integrated Graphics"
+    gpu_backend = "cpu"
     try:
         smi = subprocess.run(
             ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
@@ -104,24 +102,67 @@ def detect_hardware_profile() -> dict:
                 name_part, vram_part = first_line.split(",", 1)
                 gpu_name = name_part.strip()
                 vram_gb = round(float(vram_part.strip()) / 1024, 1)
+                gpu_backend = "cuda"
     except Exception:
         pass
 
-    if vram_gb >= 8.0:
+    # Vulkan / DRM GPU fallback detection for AMD Radeon and Intel Arc/Iris
+    if gpu_backend == "cpu" and sys.platform.startswith("linux"):
+        try:
+            import glob as _glob
+            for card in sorted(_glob.glob("/sys/class/drm/card[0-9]/device")):
+                vendor_p = os.path.join(card, "vendor")
+                if not os.path.isfile(vendor_p):
+                    continue
+                with open(vendor_p, "r", encoding="utf-8") as vf:
+                    vendor = vf.read().strip().lower()
+                if vendor in ("0x1002", "0x8086"):
+                    gpu_backend = "vulkan"
+                    gpu_name = "AMD Radeon Vulkan" if vendor == "0x1002" else "Intel Arc/Iris Vulkan"
+                    vram_p = os.path.join(card, "mem_info_vram_total")
+                    if os.path.isfile(vram_p):
+                        with open(vram_p, "r", encoding="utf-8") as mf:
+                            vram_gb = round(int(mf.read().strip()) / (1024 ** 3), 1)
+                    break
+        except Exception:
+            pass
+    elif gpu_backend == "cpu" and sys.platform == "win32":
+        try:
+            cim = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=1.2
+            )
+            if cim.returncode == 0 and cim.stdout.strip():
+                for line in cim.stdout.splitlines():
+                    nm = line.strip()
+                    if nm and "basic display" not in nm.lower() and "virtual" not in nm.lower():
+                        gpu_name = nm
+                        if any(k in nm.lower() for k in ("radeon", "amd", "intel", "arc", "iris")):
+                            gpu_backend = "vulkan"
+                        break
+        except Exception:
+            pass
+
+    if gpu_backend == "cuda" and vram_gb >= 8.0:
         tier = "workstation_gpu"
         ngl = 99
         ctx = 4096
-    elif vram_gb >= 4.0:
+    elif gpu_backend == "cuda" and vram_gb >= 4.0:
         tier = "mainstream_hybrid"
+        ngl = 20
+        ctx = 2048
+    elif gpu_backend == "vulkan" and (vram_gb >= 4.0 or total_ram >= 12.0):
+        tier = "vulkan_hybrid"
         ngl = 20
         ctx = 2048
     else:
         tier = "cpu_budget"
-        ngl = 0  # Force CPU AVX2 to prevent starving host memory on iGPUs
+        ngl = 0  # Force CPU AVX2 to prevent starving host memory on low-RAM iGPUs
         ctx = 2048 if avail_ram >= 2.5 else 1024
 
     return {
         "tier": tier,
+        "gpu_backend": gpu_backend,
         "device": gpu_name,
         "total_ram_gb": total_ram,
         "avail_ram_gb": avail_ram,
@@ -182,7 +223,7 @@ def find_llama_server_binary() -> Optional[str]:
 
 def auto_provision_llama_server() -> Optional[str]:
     """If llama-server binary is missing on host, automatically download and extract
-    the official lightweight llama-server engine for the host OS to ~/.vigyan/bin/."""
+    the hardware-matched llama-server engine for the host OS/GPU to ~/.vigyan/bin/."""
     target_dir = os.path.expanduser("~/.vigyan/bin")
     os.makedirs(target_dir, exist_ok=True)
     is_win = sys.platform == "win32"
@@ -194,64 +235,81 @@ def auto_provision_llama_server() -> Optional[str]:
     if os.path.isfile(target_bin) and (is_win or os.access(target_bin, os.X_OK)):
         return target_bin
 
+    hw = detect_hardware_profile()
+    backend = hw.get("gpu_backend", "cpu")
+    tag = "b12411"
+    base = f"https://github.com/ggml-org/llama.cpp/releases/download/{tag}"
+
+    candidate_urls: list[tuple[str, bool]] = []
     if is_win:
-        url = "https://github.com/ggml-org/llama.cpp/releases/download/b12411/llama-b12411-bin-win-cpu-x64.zip"
-        is_zip = True
+        if backend == "cuda":
+            candidate_urls.append((f"{base}/llama-{tag}-bin-win-cuda-12.4-x64.zip", True))
+        elif backend == "vulkan":
+            candidate_urls.append((f"{base}/llama-{tag}-bin-win-vulkan-x64.zip", True))
+        candidate_urls.append((f"{base}/llama-{tag}-bin-win-cpu-x64.zip", True))
     elif is_mac:
-        import platform
         arch = "arm64" if platform.machine() in ("arm64", "aarch64") else "x64"
-        url = f"https://github.com/ggml-org/llama.cpp/releases/download/b12411/llama-b12411-bin-macos-{arch}.tar.gz"
-        is_zip = False
+        candidate_urls.append((f"{base}/llama-{tag}-bin-macos-{arch}.tar.gz", False))
     elif is_linux:
-        url = "https://github.com/ggml-org/llama.cpp/releases/download/b12411/llama-b12411-bin-ubuntu-x64.tar.gz"
-        is_zip = False
+        if backend == "vulkan":
+            candidate_urls.append((f"{base}/llama-{tag}-bin-ubuntu-vulkan-x64.tar.gz", False))
+        candidate_urls.append((f"{base}/llama-{tag}-bin-ubuntu-x64.tar.gz", False))
     else:
         return None
 
-    try:
-        print(f"[Vigyan Pro] Sovereign engine '{bin_name}' not found locally. Provisioning native engine for {sys.platform}...")
+    for url, is_zip in candidate_urls:
         tmp_archive = os.path.join(target_dir, "engine_download.tmp")
-        req = urllib.request.Request(url, headers={"User-Agent": "Vigyan-Pro-Bootstrap/5.0"})
-        with urllib.request.urlopen(req, timeout=45) as resp, open(tmp_archive, "wb") as f:
-            shutil.copyfileobj(resp, f)
-
-        extract_tmp = os.path.join(target_dir, "_extract_tmp")
-        os.makedirs(extract_tmp, exist_ok=True)
         try:
-            if is_zip:
-                import zipfile
-                with zipfile.ZipFile(tmp_archive, "r") as z:
-                    z.extractall(extract_tmp)
-            else:
-                import tarfile
-                with tarfile.open(tmp_archive, "r:gz") as tar:
-                    if hasattr(tarfile, "data_filter"):
-                        tar.extractall(extract_tmp, filter="data")
-                    else:
-                        tar.extractall(extract_tmp)
+            print(f"[Vigyan Pro] Provisioning native engine ({backend}) from {url}...")
+            req = urllib.request.Request(url, headers={"User-Agent": "Vigyan-Pro-Bootstrap/6.0"})
+            with urllib.request.urlopen(req, timeout=45) as resp, open(tmp_archive, "wb") as f:
+                shutil.copyfileobj(resp, f)
 
-            # Flatten all extracted files (handles nested llama-b*/ folders) into target_dir
-            for root, dirs, files in os.walk(extract_tmp):
-                for f_name in files:
-                    src_f = os.path.join(root, f_name)
-                    dst_f = os.path.join(target_dir, f_name)
-                    shutil.move(src_f, dst_f)
-        finally:
-            shutil.rmtree(extract_tmp, ignore_errors=True)
-
-        if os.path.isfile(target_bin):
-            if not is_win:
-                os.chmod(target_bin, 0o755)
-            print(f"[Vigyan Pro] Successfully provisioned native engine: {target_bin}")
-            return target_bin
-    except Exception as exc:
-        print(f"[Vigyan Pro] Auto-provision notice: {exc}")
-    finally:
-        if os.path.isfile(tmp_archive):
+            extract_tmp = os.path.join(target_dir, "_extract_tmp")
+            os.makedirs(extract_tmp, exist_ok=True)
             try:
-                os.remove(tmp_archive)
-            except Exception:
-                pass
+                if is_zip:
+                    import zipfile
+                    with zipfile.ZipFile(tmp_archive, "r") as z:
+                        z.extractall(extract_tmp)
+                else:
+                    import tarfile
+                    with tarfile.open(tmp_archive, "r:gz") as tar:
+                        if hasattr(tarfile, "data_filter"):
+                            tar.extractall(extract_tmp, filter="data")
+                        else:
+                            root_abs = os.path.abspath(extract_tmp)
+                            safe_members = []
+                            for m in tar.getmembers():
+                                if os.path.isabs(m.name) or ".." in m.name.split("/") or m.issym() or m.islnk():
+                                    raise ValueError(f"Unsafe tar member blocked: {m.name}")
+                                dest = os.path.abspath(os.path.join(root_abs, m.name))
+                                if not (dest == root_abs or dest.startswith(root_abs + os.sep)):
+                                    raise ValueError(f"Unsafe tar path traversal blocked: {m.name}")
+                                safe_members.append(m)
+                            tar.extractall(extract_tmp, members=safe_members)  # nosec B202 - path-validated members
+
+                for root, _, files in os.walk(extract_tmp):
+                    for f_name in files:
+                        src_f = os.path.join(root, f_name)
+                        dst_f = os.path.join(target_dir, f_name)
+                        shutil.move(src_f, dst_f)
+            finally:
+                shutil.rmtree(extract_tmp, ignore_errors=True)
+
+            if os.path.isfile(target_bin):
+                if not is_win:
+                    os.chmod(target_bin, 0o755)
+                print(f"[Vigyan Pro] Successfully provisioned native engine: {target_bin}")
+                return target_bin
+        except Exception as exc:
+            print(f"[Vigyan Pro] Auto-provision notice ({url}): {exc}")
+        finally:
+            if os.path.isfile(tmp_archive):
+                try:
+                    os.remove(tmp_archive)
+                except Exception:
+                    pass
     return None
 
 
@@ -494,11 +552,14 @@ class LlamaServerSupervisor:
             "--parallel", "1",
             "--cache-type-k", "q8_0",
             "--cache-type-v", "q8_0",
-            "--no-jinja",
-            "--chat-template", "chatml",
             "--host", str(self._host),
             "--port", str(self._port),
         ]
+        model_base = os.path.basename(str(model)).lower()
+        is_gemma4 = "gemma-4" in model_base or "gemma4" in model_base
+        if not is_gemma4:
+            # Non-Gemma4 legacy/custom models use explicit ChatML fallback unless Jinja is desired
+            cmd.extend(["--no-jinja", "--chat-template", "chatml"])
         if self._ngl > 0:
             cmd.extend(["--n-gpu-layers", str(self._ngl)])
 
@@ -576,6 +637,17 @@ class LlamaServerSupervisor:
         if self.is_healthy():
             logger.info("llama-server is already healthy on %s:%s", self._host, self._port)
             return False
+
+        # Ensure target port is released before spawning to avoid EADDRINUSE collisions
+        deadline = time.monotonic() + 1.5
+        while time.monotonic() < deadline:
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    s.bind((self._host, self._port))
+                    break
+            except OSError:
+                time.sleep(0.05)
 
         command = self.build_command()
         if self._die_with_parent:
@@ -755,16 +827,24 @@ class LlamaServerSupervisor:
 
         # Memory Sentinel Check: protect low-RAM hosts from OOM lockups.
         # Gate on estimated requirement (catalog ram_required_gb, else 1.5x
-        # file size) versus 85% of currently available RAM.
+        # file size) versus projected available RAM (accounting for memory reclaimed from old process).
         try:
             size_gb = os.path.getsize(target) / (1024 ** 3)
             avail_ram = get_available_memory_gb()
-            hw = detect_hardware_profile()
+            reclaimable_ram = 0.0
+            if self._process is not None and self._process.poll() is None:
+                try:
+                    import psutil
+                    reclaimable_ram = psutil.Process(self._process.pid).memory_info().rss / (1024 ** 3)
+                except Exception:
+                    reclaimable_ram = size_gb * 0.85
+
             req_ram = self._catalog_ram_required(target, size_gb)
-            if req_ram > avail_ram * 0.85:
+            projected_avail = avail_ram + reclaimable_ram
+            if req_ram > projected_avail * 0.90:
                 logger.warning(
-                    "Memory Sentinel blocked swap: %s needs ~%.2f GB RAM, only %.2f GB available.",
-                    os.path.basename(target), req_ram, avail_ram
+                    "Memory Sentinel blocked swap: %s needs ~%.2f GB RAM, projected available is %.2f GB.",
+                    os.path.basename(target), req_ram, projected_avail
                 )
                 return False
         except Exception:

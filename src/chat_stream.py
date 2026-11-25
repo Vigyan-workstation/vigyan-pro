@@ -1,5 +1,5 @@
 """
-Vigyan Pro Workstation — Conversation Planner (v5.0.8)
+Vigyan Pro Workstation — Conversation Planner (v6.0.0)
 Split from launch_desktop.py: cascade model routing, conversation-history
 compression, and message text normalisation.
 """
@@ -13,35 +13,47 @@ logger = logging.getLogger("vigyan.desktop")
 
 
 def select_cascade_model(requested_model: str, query: str = "", has_image: bool = False) -> Dict[str, Any]:
-    """Sovereign Vigyan AI pure STEM execution router.
+    """Sovereign Vigyan AI pure STEM execution router (v6.0.0 — 3-Model 4-bit Fleet).
     Routes between:
-    - 4B Daily: Gemma 4 E4B dense (Fast STEM, Calculus & Exact Symbolic Mathematics)
-    - 7B Production: Vigyan-7B Quad-Master (Doctoral Proofs, Complex Engineering & Physical Science)
-    - 12B Advanced: Gemma 4 12B dense (Deep Chain-of-Thought & Frontier Reasoning)
+    - gemma:e2b (Gemma 4 E2B 4-bit): Ultra-fast low-RAM STEM & symbolic CAS
+    - gemma:e4b (Gemma 4 E4B 4-bit): Daily engineering & multimodal STEM
+    - vigyan:7b (Vigyan 7B STEM 4-bit): Doctoral proofs & physical engineering
     """
     req = (requested_model or "").strip().lower()
 
-    if any(k in req for k in ("12b", "advanced")):
+    if any(k in req for k in ("7b", "vigyan")):
         return {
             "tier": 3,
-            "model": "gemma:12b",
+            "model": "vigyan:7b",
+            "filename": "vigyan-7b-stem-q4_k_m.gguf",
             "downgraded": False,
-            "reason": "Gemma 4 12B Advanced Engine (Deep Chain-of-Thought & Frontier Reasoning)"
+            "reason": "Vigyan Gen 4 STEM (7B 4-bit) — Doctoral Proofs & Physical Engineering"
         }
 
-    if any(k in req for k in ("7b", "production", "vigyan")):
+    if any(k in req for k in ("e2b", "2b")):
+        return {
+            "tier": 1,
+            "model": "gemma:e2b",
+            "filename": "gemma-4-E2B_q4_0-it.gguf",
+            "downgraded": False,
+            "reason": "Gemma 4 E2B (4-bit) — Ultra-Fast Low-RAM STEM & Symbolic CAS"
+        }
+
+    if has_image or any(k in req for k in ("e4b", "4b", "gemma4")):
         return {
             "tier": 2,
-            "model": "vigyan:7b",
+            "model": "gemma:e4b",
+            "filename": "gemma-4-E4B_q4_0-it.gguf",
             "downgraded": False,
-            "reason": "Vigyan-7B Quad-Master Production Engine (Advanced Derivations & Engineering)"
+            "reason": "Gemma 4 E4B (4-bit) — Daily Engineering & Multimodal STEM"
         }
 
     return {
-        "tier": 1,
-        "model": "gemma:4b",
+        "tier": 2,
+        "model": "gemma:e4b",
+        "filename": "gemma-4-E4B_q4_0-it.gguf",
         "downgraded": False,
-        "reason": "Gemma 4 E4B Daily Engine (Fast STEM & Symbolic Calculus)"
+        "reason": "Gemma 4 E4B (4-bit) — Daily Engineering & Symbolic Calculus"
     }
 def _extract_text_content(content: Any) -> str:
     """Extract string text from string or multimodal list content."""

@@ -20,34 +20,12 @@ import ingest_engine
 
 
 class TestSTEMToolkits(unittest.TestCase):
-    def test_in_memory_stem_axiomatic_retrieval(self):
-        # 1. RLC Resonance
-        rlc_res = launch_desktop.enrich_stem_query("What is the underdamped response of an RLC circuit?")
-        self.assertGreaterEqual(len(rlc_res["axioms"]), 1)
-        laws = [a["law"] for a in rlc_res["axioms"]]
-        self.assertTrue(any("RLC" in l for l in laws))
-        self.assertEqual(rlc_res["lancedb_context"], "")
-
-        # 2. Semiconductor PN junction / MOSFET
-        semi_res = launch_desktop.enrich_stem_query("MOSFET saturation pinch off and bandgap depletion")
-        self.assertGreaterEqual(len(semi_res["axioms"]), 1)
-        semi_laws = [a["law"] for a in semi_res["axioms"]]
-        self.assertTrue(any("MOSFET" in l or "PN Junction" in l for l in semi_laws))
-
-        # 3. Quantum Mechanics
-        qm_res = launch_desktop.enrich_stem_query("Schrodinger wave equation tunneling barrier")
-        self.assertGreaterEqual(len(qm_res["axioms"]), 1)
-        self.assertTrue(any("Schrödinger" in a["law"] or "Tunneling" in a["law"] for a in qm_res["axioms"]))
-
-        # 4. Materials Science
-        mat_res = launch_desktop.enrich_stem_query("Bragg's law crystal diffraction in FCC lattice")
-        self.assertGreaterEqual(len(mat_res["axioms"]), 1)
-        self.assertTrue(any("Bragg" in a["law"] for a in mat_res["axioms"]))
-
-        # 5. Aerospace Propulsion
-        aero_res = launch_desktop.enrich_stem_query("Tsiolkovsky rocket equation delta-v calculation")
-        self.assertGreaterEqual(len(aero_res["axioms"]), 1)
-        self.assertTrue(any("Tsiolkovsky" in a["law"] for a in aero_res["axioms"]))
+    def test_purged_graph_rag_zero_hallucinations(self):
+        """Verify that purged GraphRAG returns empty axioms and never hallucinates Ohm's Law on Newton's laws."""
+        res = launch_desktop.enrich_stem_query("derive step response for derivative of newtons second law of motion")
+        self.assertEqual(res["axioms"], [])
+        self.assertEqual(res["graph_axioms"], [])
+        self.assertNotIn("Ohm", res.get("prompt_injection", ""))
 
     def test_sympy_cas_symbolic_math_verification(self):
         # 1. Definite Integral
@@ -81,11 +59,34 @@ class TestSTEMToolkits(unittest.TestCase):
             self.assertTrue(limit_res["sympy_verified"])
             self.assertEqual(limit_res["sympy"]["result"], "1")
 
-        # 6. Direct arithmetic without prefixes
+        # 5b. Implicit limit and LaTeX syntax from beta tester prompts
+        lim_implicit = launch_desktop.enrich_stem_query("sin(x)/x as x approaches 0")
+        lim_latex = launch_desktop.enrich_stem_query("lim_{x->0} sin(x)/x")
+        if launch_desktop._SYMPY_ENGINE is not None:
+            self.assertTrue(lim_implicit["sympy_verified"])
+            self.assertEqual(lim_implicit["sympy"]["result"], "1")
+            self.assertTrue(lim_latex["sympy_verified"])
+            self.assertEqual(lim_latex["sympy"]["result"], "1")
+
+        # 5c. Improper integral with Cauchy Principal Value
+        cpv_res = launch_desktop.enrich_stem_query("integral of 1/x from -1 to 1")
+        if launch_desktop._SYMPY_ENGINE is not None:
+            self.assertTrue(cpv_res["sympy_verified"])
+            self.assertEqual(cpv_res["sympy"]["result"], "nan")
+            self.assertEqual(cpv_res["sympy"].get("principal_value"), "0")
+            self.assertIn("Cauchy Principal Value", cpv_res["sympy"].get("divergence_note", ""))
+
+        # 6. Direct arithmetic without prefixes and with punctuation
         arith_res = launch_desktop.enrich_stem_query("what is 2+2")
+        arith_punctuated = launch_desktop.enrich_stem_query("what is 2 + 2?")
+        arith_expr = launch_desktop.enrich_stem_query("(14.5 * 3) + 2")
         if launch_desktop._SYMPY_ENGINE is not None:
             self.assertTrue(arith_res["sympy_verified"])
             self.assertEqual(arith_res["sympy"]["result"], "4")
+            self.assertTrue(arith_punctuated["sympy_verified"])
+            self.assertEqual(arith_punctuated["sympy"]["result"], "4")
+            self.assertTrue(arith_expr["sympy_verified"])
+            self.assertIn("45.5", arith_expr["sympy"]["result"])
 
         # 7. Multivariable equation systems
         sys_res = launch_desktop.enrich_stem_query("solve x + y = 10 and x - y = 2")
@@ -142,6 +143,27 @@ class TestSTEMToolkits(unittest.TestCase):
         self.assertEqual(res["filename"], "LM317_datasheet.txt")
         self.assertGreater(len(res["metrics"]), 0)
         self.assertGreater(len(res["suggested_actions"]), 0)
+
+
+    def test_extract_parameters_regex(self):
+        sample_problem = (
+            "Consider a harmonic oscillator with mass m = 2.5 kg, spring constant k = 50 N/m, "
+            "and damping coefficient c = 0.5 kg/s. Compute the natural frequency omega_0."
+        )
+        params = launch_desktop.extract_parameters(sample_problem)
+        self.assertIn("m", params)
+        self.assertEqual(params["m"], "2.5 kg")
+        self.assertIn("k", params)
+        self.assertEqual(params["k"], "50 N/m")
+        self.assertIn("c", params)
+        self.assertEqual(params["c"], "0.5 kg/s")
+
+    def test_pint_dimensional_consistency(self):
+        res = launch_desktop.enrich_stem_query(
+            "Derive series RLC natural response for R = 20 Ohm, L = 10 mH, C = 100 uF"
+        )
+        self.assertIn("units_check", res)
+        self.assertIn("passed", res["units_check"].lower())
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 """
-Vigyan Pro Workstation — Model Catalog, Config & Download Manager (v5.0.8)
+Vigyan Pro Workstation — Model Catalog, Config & Download Manager (v6.0.0)
 Split from launch_desktop.py: the sovereign model vault (catalog, resolver,
 downloader with host whitelist), user config, and storage statistics.
 """
@@ -23,60 +23,68 @@ logger = logging.getLogger("vigyan.desktop")
 
 import runtime
 
-# ---- Sovereign production model registry (moved from launch_desktop) ----
-# v5.0.8 Free Tier fleet: three Apache 2.0 models, downloaded directly from
-# Hugging Face. Update hf_url/hf_repo to the final publishing repos.
+# ---- Sovereign production model registry (v6.0.0) ----
+# Curated 3-Model 4-Bit Sovereign Fleet (Good / Better / Best):
+# 1. Gemma 4 E2B (4-bit QAT) — Ultra-Light Daily STEM (3.35 GB)
+# 2. Gemma 4 E4B (4-bit QAT) — Daily Engineering & Multimodal (5.15 GB)
+# 3. Vigyan 7B STEM (4-bit Q4_K_M) — Sovereign Doctoral Flagship (4.47 GB)
 SOVEREIGN_PRODUCTION_MODELS = [
     {
+        "id": "gemma-4-e2b",
+        "name": "Gemma 4 E2B (4-Bit)",
+        "tag": "gemma:e2b",
+        "short_label": "Gemma E2B",
+        "filename": "gemma-4-E2B_q4_0-it.gguf",
+        "dest_filename": "gemma-4-E2B_q4_0-it.gguf",
+        "size_bytes": 3349516256,
+        "size_formatted": "3.35 GB",
+        "ram_required_gb": 4.0,
+        "ctx_size": 32768,
+        "domain": "Ultra-Fast Low-RAM STEM, Calculus & Exact Symbolic CAS",
+        "hf_url": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/main/gemma-4-E2B_q4_0-it.gguf?download=true",
+        "hf_repo": "google/gemma-4-E2B-it-qat-q4_0-gguf",
+        "license": "apache-2.0",
+        "license_label": "Apache 2.0",
+        "template": "gemma4",
+        "stop": ["<end_of_turn>"]
+    },
+    {
         "id": "gemma-4-e4b",
-        "name": "Gemma 4 E4B Daily",
-        "tag": "gemma:4b",
-        "short_label": "4B Daily",
-        "filename": "gemma-4-e4b-qat-q4-0.gguf",
-        "dest_filename": "gemma-4-e4b-qat-q4-0.gguf",
-        "size_bytes": 2684354560,
-        "size_formatted": "2.5 GB",
-        "ram_required_gb": 5.0,
+        "name": "Gemma 4 E4B (4-Bit)",
+        "tag": "gemma:e4b",
+        "short_label": "Gemma E4B",
+        "filename": "gemma-4-E4B_q4_0-it.gguf",
+        "dest_filename": "gemma-4-E4B_q4_0-it.gguf",
+        "size_bytes": 5154941280,
+        "size_formatted": "5.15 GB",
+        "ram_required_gb": 6.0,
         "ctx_size": 131072,
-        "domain": "Fast STEM, Calculus & Exact Symbolic Mathematics",
-        "hf_url": "https://huggingface.co/Experimentlab/Vigyan-Models-GGUF/resolve/main/gemma-4-e4b-qat-q4-0.gguf?download=true",
-        "hf_repo": "Experimentlab/Vigyan-Models-GGUF",
+        "domain": "Daily Engineering, Calculus & Multi-Step Scientific Derivations",
+        "hf_url": "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/main/gemma-4-E4B_q4_0-it.gguf?download=true",
+        "hf_repo": "google/gemma-4-E4B-it-qat-q4_0-gguf",
+        "license": "apache-2.0",
+        "license_label": "Apache 2.0",
         "template": "gemma4",
         "stop": ["<end_of_turn>"]
     },
     {
         "id": "vigyan-7b",
-        "name": "Vigyan-7B Quad-Master",
+        "name": "Vigyan Gen 4 STEM (7B)",
         "tag": "vigyan:7b",
-        "short_label": "7B Production",
-        "filename": "vigyan-7b-quad-master-q4_k_m.gguf",
-        "dest_filename": "vigyan-7b-quad-master-q4_k_m.gguf",
-        "size_bytes": 4467000000,
-        "size_formatted": "4.16 GB",
-        "ram_required_gb": 8.0,
+        "short_label": "Vigyan 7B",
+        "filename": "vigyan-7b-stem-q4_k_m.gguf",
+        "dest_filename": "vigyan-7b-stem-q4_k_m.gguf",
+        "size_bytes": 4472019520,
+        "size_formatted": "4.47 GB",
+        "ram_required_gb": 6.5,
         "ctx_size": 4096,
-        "domain": "Doctoral Proofs, Complex Engineering & Physical Science",
-        "hf_url": "https://huggingface.co/Experimentlab/Vigyan-Models-GGUF/resolve/main/vigyan-7b-quad-master-q4_k_m.gguf?download=true",
+        "domain": "Doctoral Proofs, Physical Engineering & Exact SymPy AST",
+        "hf_url": "https://huggingface.co/Experimentlab/Vigyan-Models-GGUF/resolve/main/vigyan-7b-stem-q4_k_m.gguf?download=true",
         "hf_repo": "Experimentlab/Vigyan-Models-GGUF",
+        "license": "personal-free",
+        "license_label": "Free for Personal Use",
         "template": "olmo2",
-        "stop": ["<|im_end|>"]
-    },
-    {
-        "id": "gemma-4-12b",
-        "name": "Gemma 4 12B Advanced",
-        "tag": "gemma:12b",
-        "short_label": "12B Advanced",
-        "filename": "gemma-4-12b-qat-q4-0.gguf",
-        "dest_filename": "gemma-4-12b-qat-q4-0.gguf",
-        "size_bytes": 7193182208,
-        "size_formatted": "6.7 GB",
-        "ram_required_gb": 13.4,
-        "ctx_size": 262144,
-        "domain": "Frontier Step-by-Step Reasoning & Quantum Physics",
-        "hf_url": "https://huggingface.co/Experimentlab/Vigyan-Models-GGUF/resolve/main/gemma-4-12b-qat-q4-0.gguf?download=true",
-        "hf_repo": "Experimentlab/Vigyan-Models-GGUF",
-        "template": "gemma4",
-        "stop": ["<end_of_turn>"]
+        "stop": ["<|im_end|>", "<|endoftext|>"]
     }
 ]
 
@@ -153,25 +161,36 @@ def _build_model_candidates(filename: str) -> List[str]:
             cands.append(p)
     return cands
 ALLOWED_SOVEREIGN_MODELS = {
-    "gemma-4-e4b-qat-q4-0.gguf",           # 4B Daily (Gemma 4 E4B)
-    "vigyan-7b-quad-master-q4_k_m.gguf",    # 7B Production
-    "gemma-4-12b-qat-q4-0.gguf"             # 12B Advanced
+    "gemma-4-E2B_q4_0-it.gguf",              # Gemma 4 E2B (4-Bit)
+    "gemma-4-E4B_q4_0-it.gguf",              # Gemma 4 E4B (4-Bit)
+    "vigyan-7b-stem-q4_k_m.gguf",            # Vigyan Gen 4 STEM (7B)
 }
 MODELS_CATALOG = {
-    "gemma:4b": SOVEREIGN_PRODUCTION_MODELS[0],
-    "gemma4": SOVEREIGN_PRODUCTION_MODELS[0],
-    "4b": SOVEREIGN_PRODUCTION_MODELS[0],
-    "gemma-4-e4b": SOVEREIGN_PRODUCTION_MODELS[0],
-    "gemma-4-e4b-qat-q4-0.gguf": SOVEREIGN_PRODUCTION_MODELS[0],
-    "vigyan:7b": SOVEREIGN_PRODUCTION_MODELS[1],
-    "7b": SOVEREIGN_PRODUCTION_MODELS[1],
-    "vigyan-7b": SOVEREIGN_PRODUCTION_MODELS[1],
-    "vigyan-7b-quad-master-q4_k_m": SOVEREIGN_PRODUCTION_MODELS[1],
-    "gemma:12b": SOVEREIGN_PRODUCTION_MODELS[2],
-    "gemma4:12b": SOVEREIGN_PRODUCTION_MODELS[2],
-    "12b": SOVEREIGN_PRODUCTION_MODELS[2],
-    "gemma-4-12b": SOVEREIGN_PRODUCTION_MODELS[2],
-    "gemma-4-12b-qat-q4-0.gguf": SOVEREIGN_PRODUCTION_MODELS[2],
+    # 0. Gemma 4 E2B (Ultra-Light 4-bit)
+    "gemma:e2b": SOVEREIGN_PRODUCTION_MODELS[0],
+    "gemma:2b": SOVEREIGN_PRODUCTION_MODELS[0],
+    "e2b": SOVEREIGN_PRODUCTION_MODELS[0],
+    "2b": SOVEREIGN_PRODUCTION_MODELS[0],
+    "gemma-4-e2b": SOVEREIGN_PRODUCTION_MODELS[0],
+    "gemma-4-E2B_q4_0-it.gguf": SOVEREIGN_PRODUCTION_MODELS[0],
+
+    # 1. Gemma 4 E4B (Daily STEM 4-bit)
+    "gemma:e4b": SOVEREIGN_PRODUCTION_MODELS[1],
+    "gemma:4b": SOVEREIGN_PRODUCTION_MODELS[1],
+    "gemma4": SOVEREIGN_PRODUCTION_MODELS[1],
+    "e4b": SOVEREIGN_PRODUCTION_MODELS[1],
+    "4b": SOVEREIGN_PRODUCTION_MODELS[1],
+    "gemma-4-e4b": SOVEREIGN_PRODUCTION_MODELS[1],
+    "gemma-4-E4B_q4_0-it.gguf": SOVEREIGN_PRODUCTION_MODELS[1],
+    "gemma-4-e4b-qat-q4-0.gguf": SOVEREIGN_PRODUCTION_MODELS[1],
+
+    # 2. Vigyan Gen 4 STEM (7B 4-bit)
+    "vigyan:7b": SOVEREIGN_PRODUCTION_MODELS[2],
+    "7b": SOVEREIGN_PRODUCTION_MODELS[2],
+    "vigyan-7b": SOVEREIGN_PRODUCTION_MODELS[2],
+    "vigyan-gen4-7b": SOVEREIGN_PRODUCTION_MODELS[2],
+    "vigyan-7b-stem-q4_k_m.gguf": SOVEREIGN_PRODUCTION_MODELS[2],
+    "vigyan-gen4-7b-q4_k_m.gguf": SOVEREIGN_PRODUCTION_MODELS[2],
 }
 class ModelDownloadManager:
     """Resumable chunked model downloader with pause, resume, cancel, speed tracking, and GGUF header verification."""
@@ -644,12 +663,12 @@ def _scan_and_cache_hf_repos(cache_file: str) -> List[Dict[str, Any]]:
     if discovered:
         discovered.sort(key=lambda m: (
             0 if "gemma-4-e4b" in m["filename"] else
-            1 if "vigyan-7b" in m["filename"] else
+            1 if ("vigyan-7b" in m["filename"] or "vigyan-gen4-7b" in m["filename"]) else
             2 if "gemma-4-12b" in m["filename"] else 3,
             m["size_bytes"]
         ))
-        os.makedirs(os.path.dirname(cache_file), exist_ok=True)
         try:
+            os.makedirs(os.path.dirname(cache_file), exist_ok=True)
             with open(cache_file, "w") as f:
                 json.dump({"timestamp": now, "models": discovered}, f, indent=2)
         except Exception:
@@ -668,7 +687,10 @@ def get_models_catalog(force_refresh: bool = False) -> Dict[str, Any]:
     total_ram = hw.get("total_ram_gb", 8.0)
 
     target_dir = os.path.expanduser("~/.vigyan/models")
-    os.makedirs(target_dir, exist_ok=True)
+    try:
+        os.makedirs(target_dir, exist_ok=True)
+    except OSError:
+        pass
 
     local_files = {}
     try:
@@ -683,7 +705,7 @@ def get_models_catalog(force_refresh: bool = False) -> Dict[str, Any]:
     except Exception:
         pass
 
-    active_path = runtime.LLAMA_SUPERVISOR.model_path or ""
+    active_path = getattr(runtime.LLAMA_SUPERVISOR, "model_path", "") or ""
     active_filename = os.path.basename(active_path) if active_path else ""
 
     result_models = []
@@ -740,7 +762,7 @@ def get_models_catalog(force_refresh: bool = False) -> Dict[str, Any]:
             })
 
     installed_count = sum(1 for m in result_models if m.get("is_installed"))
-    rec_model = "gemma-4-e4b-qat-q4-0.gguf"
+    rec_model = "gemma-4-E2B_q4_0-it.gguf" if total_ram <= 8.5 else "gemma-4-E4B_q4_0-it.gguf"
 
     legacy_catalog = {
         m.get("tag", m["filename"]): {
@@ -779,8 +801,6 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "font_size": "md",
     "auto_open_canvas": True,
     "hf_token": "",
-    "licence_accepted": False,
-    "accepted_at": "",
 }
 
 

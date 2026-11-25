@@ -85,6 +85,52 @@ class TestReceiptPdf(unittest.TestCase):
         pdf = receipt_to_pdf({"id": "", "derivation": []})
         self.assertTrue(pdf.startswith(b"%PDF-1.4"))
 
+    def test_watermark_branding_present(self):
+        pdf = receipt_to_pdf(_sample_receipt())
+        self.assertIn(b"https://experimentlab.in", pdf)
+        self.assertIn(b"Vigyan Pro Workstation", pdf)
+
+    def test_flat_receipt_synthesis_and_footer(self):
+        flat_receipt = {
+            "id": "flat-12345",
+            "expression": "integrate(x**2, x)",
+            "exact_result": "x**3/3",
+            "timestamp": "2026-02-01 12:00:00",
+            "cas_engine": "SymPy 1.14 AST",
+            "residual": "0.000e+00",
+            "status": "verified",
+        }
+        lines = receipt_lines(flat_receipt)
+        full_text = "\n".join(lines)
+        self.assertIn("Step 0: integrate(x**2, x)", full_text)
+        self.assertIn("= x**3/3", full_text)
+        self.assertIn("Vigyan Pro Workstation • Download Vigyan Pro: https://experimentlab.in", full_text)
+        self.assertNotIn("Academic", full_text)
+
+    def test_default_config_licensing_purged(self):
+        from model_store import DEFAULT_CONFIG, load_user_config
+        self.assertNotIn("licence_accepted", DEFAULT_CONFIG)
+        self.assertNotIn("accepted_at", DEFAULT_CONFIG)
+
+    def test_receipt_meta_client_format_pdf_synthesis(self):
+        meta = {
+            "hash": "sha256:abcdef0123456789",
+            "exactAnalytical": "3*x**2",
+            "expression": "diff(x**3, x)",
+            "sympyVersion": "SymPy 1.14 AST",
+            "modelName": "Vigyan Gen 4 7B",
+            "status": "verified",
+            "residual": "0.000e+00",
+        }
+        lines = receipt_lines(meta)
+        full_text = "\n".join(lines)
+        self.assertIn("Step 0: diff(x**3, x)", full_text)
+        self.assertIn("= 3*x**2", full_text)
+        self.assertIn("Receipt ID            sha256:abcdef0123456789", full_text)
+        self.assertIn("Model                 Vigyan Gen 4 7B", full_text)
+        self.assertIn("SymPy CAS             SymPy 1.14 AST", full_text)
+        self.assertEqual(pdf_suggested_filename(meta), "receipt-abcdef012345.pdf")
+
 
 class TestSwapContextGovernance(unittest.TestCase):
     def _make_sup(self):
@@ -151,7 +197,7 @@ class TestSwapContextGovernance(unittest.TestCase):
 
     def test_catalog_ram_required_prefers_catalog_entry(self):
         sup = self._make_sup()
-        req = sup._catalog_ram_required("gemma-4-12b-qat-q4-0.gguf", 6.7)
-        self.assertEqual(req, 13.4)
+        req = sup._catalog_ram_required("vigyan-7b-stem-q4_k_m.gguf", 4.17)
+        self.assertEqual(req, 6.5)
         req = sup._catalog_ram_required("some-unknown-model.gguf", 4.0)
         self.assertEqual(req, 6.0)
