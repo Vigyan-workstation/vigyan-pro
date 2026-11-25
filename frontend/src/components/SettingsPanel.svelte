@@ -20,9 +20,10 @@
     onFontSizeChange,
   }: Props = $props();
 
-  // Pure 4-Row State
+  // Pure Control State
   let responseStyle = $state<"precise" | "balanced" | "creative">("precise");
   let fontSize = $state<"sm" | "md" | "lg">("md");
+  let modelLoadMode = $state<"on_demand" | "on_launch">("on_demand");
 
   // Storage Stats
   let storageStats = $state<{
@@ -68,6 +69,9 @@
           else responseStyle = "creative";
         }
         if (data.font_size) fontSize = data.font_size;
+        if (data.model_load_mode === "on_launch" || data.model_load_mode === "on_demand") {
+          modelLoadMode = data.model_load_mode;
+        }
       }
 
       // 2. Fetch storage
@@ -142,6 +146,22 @@
         body: JSON.stringify({ font_size: size }),
       });
       showNotice(`Text size: ${size.toUpperCase()}`);
+    } catch {}
+  }
+
+  async function setLoadMode(mode: "on_demand" | "on_launch") {
+    modelLoadMode = mode;
+    try {
+      const host = getAgentHost();
+      const token = getVigyanToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["X-Vigyan-Token"] = token;
+      await fetch(`${host}/api/settings`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ model_load_mode: mode }),
+      });
+      showNotice(mode === "on_demand" ? "Model loads on first message" : "Model loads on app launch");
     } catch {}
   }
 
@@ -308,7 +328,29 @@
       </div>
     </div>
 
-    <!-- Row 3: Local Storage & Reclaim -->
+    <!-- Row 3: Model Startup -->
+    <div class="space-y-2.5">
+      <div class="flex items-center justify-between">
+        <span class="text-[13.5px] font-medium text-[var(--text)]">Model Startup</span>
+        <span class="text-xs font-mono text-[var(--text-3)]">{modelLoadMode === "on_demand" ? "First Message" : "On Launch"}</span>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5 p-1 bg-[var(--surface-card)] border border-[var(--line)] rounded-[var(--r)]">
+        <button
+          onclick={() => setLoadMode("on_demand")}
+          class="py-2.5 rounded-[4px] text-[13px] font-mono transition-all cursor-pointer {modelLoadMode === 'on_demand' ? 'bg-[var(--text)] text-[var(--bg)] shadow-xs font-semibold' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
+        >
+          First Message
+        </button>
+        <button
+          onclick={() => setLoadMode("on_launch")}
+          class="py-2.5 rounded-[4px] text-[13px] font-mono transition-all cursor-pointer {modelLoadMode === 'on_launch' ? 'bg-[var(--text)] text-[var(--bg)] shadow-xs font-semibold' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
+        >
+          On Launch
+        </button>
+      </div>
+    </div>
+
+    <!-- Row 4: Local Storage & Reclaim -->
     <div class="space-y-3 pt-3 border-t border-[var(--line)]">
       <div class="flex items-center justify-between">
         <span class="text-[13.5px] font-medium text-[var(--text)]">Local Model Storage</span>

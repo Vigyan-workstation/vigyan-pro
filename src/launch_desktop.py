@@ -225,8 +225,11 @@ StartupWMClass=vigyan-pro
 
 
 def ensure_llama_server() -> None:
-    """Make sure the embedded llama-server micro-daemon is running."""
+    """Make sure the embedded llama-server micro-daemon is running when configured for eager launch."""
     try:
+        cfg = load_user_config()
+        if cfg.get("model_load_mode", "on_demand") != "on_launch":
+            return  # Lazy on-demand startup avoids heavy disk/RAM spikes at app launch
         if not LLAMA_SUPERVISOR.model_path:
             return  # Clean fresh install: will start once a model is downloaded/selected
         if not LLAMA_SUPERVISOR.is_healthy():
@@ -243,6 +246,7 @@ def _watch_llama_server() -> bool:
         def _run_check():
             try:
                 LLAMA_SUPERVISOR.check()
+                LLAMA_SUPERVISOR.check_idle_unload()
             finally:
                 _watch_lock.release()
         threading.Thread(target=_run_check, daemon=True).start()

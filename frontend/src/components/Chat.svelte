@@ -2,7 +2,7 @@
   // Chat.svelte — Sovereign Centered Reading Workspace with Floating Bottom Input
   // Obsidian Titanium monochrome styling for focused scientific derivation.
   import { onMount } from "svelte";
-  import { streamChat, DEFAULT_MODEL, stripTokens } from "../lib/ollama";
+  import { streamChat, DEFAULT_MODEL, stripTokens, getAgentHost, getVigyanToken } from "../lib/ollama";
   import { chatStore, type ReceiptMeta } from "../lib/chatStore.svelte";
   import ThinkingBlock from "./ThinkingBlock.svelte";
   import MessageBubble from "./MessageBubble.svelte";
@@ -159,11 +159,89 @@
     }
   }
 
+  let pendingAttachment = $state<import("../lib/chatStore.svelte").Attachment | null>(null);
+  let isDraggingFile = $state(false);
+  let fileInputEl: HTMLInputElement | undefined = $state();
+  let isAttaching = $state(false);
+
+  const ACCEPT_FORMATS =
+    ".png,.jpg,.jpeg,.webp,.pdf,.txt,.md,.tex,.csv,.json,.py,.js,.ts,.rs,.c,.cpp,.yaml,.yml,.wav,.mp3,.ogg,.m4a,.flac";
+
+  function readAsDataURL(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleFileSelect(file: File) {
+    if (!file || isAttaching) return;
+    isAttaching = true;
+    try {
+      const name = file.name || "attachment";
+      const ext = name.split(".").pop()?.toLowerCase() || "";
+      const mime = file.type || "";
+
+      if (mime.startsWith("image/") || ["png", "jpg", "jpeg", "webp"].includes(ext)) {
+        const dataUrl = await readAsDataURL(file);
+        pendingAttachment = { name, size: file.size, type: "image", mimeType: mime || `image/${ext}`, dataUrl };
+      } else if (mime.startsWith("audio/") || ["wav", "mp3", "ogg", "m4a", "flac"].includes(ext)) {
+        const dataUrl = await readAsDataURL(file);
+        pendingAttachment = { name, size: file.size, type: "audio", mimeType: mime || `audio/${ext}`, dataUrl };
+      } else if (ext === "pdf" || mime === "application/pdf") {
+        const dataUrl = await readAsDataURL(file);
+        const b64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
+        let extractedText = "";
+        try {
+          const host = getAgentHost();
+          const token = getVigyanToken();
+          const headers: Record<string, string> = { "Content-Type": "application/json" };
+          if (token) headers["X-Vigyan-Token"] = token;
+          const res = await fetch(`${host}/api/ingest/file`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ filename: name, data: b64, type: "application/pdf" }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            extractedText = data.raw_text || data.summary || "";
+          }
+        } catch {}
+        pendingAttachment = { name, size: file.size, type: "pdf", mimeType: "application/pdf", extractedText };
+      } else {
+        const extractedText = await file.text();
+        pendingAttachment = { name, size: file.size, type: "document", mimeType: mime || "text/plain", extractedText };
+      }
+    } finally {
+      isAttaching = false;
+    }
+  }
+
+  function handlePaste(e: ClipboardEvent) {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.kind === "file") {
+        const f = item.getAsFile();
+        if (f) {
+          e.preventDefault();
+          handleFileSelect(f);
+          break;
+        }
+      }
+    }
+  }
+
   async function send(text: string) {
     const trimmed = text.trim();
-    if (!trimmed || isStreaming) return;
+    const attached = pendingAttachment;
+    if ((!trimmed && !attached) || isStreaming) return;
+    const promptText = trimmed || (attached ? `Analyze attached ${attached.type}: ${attached.name}` : "");
 
     input = "";
+    pendingAttachment = null;
     if (textareaEl) {
       textareaEl.style.height = "auto";
     }
@@ -173,10 +251,11 @@
     chatStore.messages.push({
       id: uid(),
       role: "user",
-      content: trimmed,
+      content: promptText,
       thinking: "",
       thinkingDone: false,
       streaming: false,
+      attachment: attached || undefined,
     });
     chatStore.save();
 
@@ -207,10 +286,20 @@
 
     const userMsgObj = {
       role: "user" as const,
-      content: trimmed,
+      content: promptText,
     };
 
     const targetModel = model || DEFAULT_MODEL;
+    const attachmentPayload = attached
+      ? {
+          type: attached.type,
+          name: attached.name,
+          mimeType: attached.mimeType,
+          data: attached.dataUrl || "",
+          dataUrl: attached.dataUrl,
+          extractedText: attached.extractedText,
+        }
+      : undefined;
 
     await streamChat(
       [...history, userMsgObj],
@@ -270,6 +359,7 @@
         }
       },
       abortController.signal,
+      attachmentPayload,
     );
 
     isStreaming = false;
@@ -303,7 +393,24 @@
   }
 </script>
 
-<div class="flex flex-col h-full bg-[var(--bg)] text-[var(--text)] {fontClass[fontSize]} relative">
+<div
+  class="flex flex-col h-full bg-[var(--bg)] text-[var(--text)] {fontClass[fontSize]} relative {isDraggingFile ? 'ring-2 ring-inset ring-[var(--accent)]/60' : ''}"
+  ondragover={(e) => {
+    e.preventDefault();
+    isDraggingFile = true;
+  }}
+  ondragleave={(e) => {
+    if (e.currentTarget === e.target) isDraggingFile = false;
+  }}
+  ondrop={(e) => {
+    e.preventDefault();
+    isDraggingFile = false;
+    const f = e.dataTransfer?.files?.[0];
+    if (f) handleFileSelect(f);
+  }}
+  role="region"
+  aria-label="Chat workspace"
+>
 
   <!-- Centered Message Canvas (768px reading container) -->
   <div
@@ -550,9 +657,50 @@
 
         <!-- Linear-Grade Expandable Modal Command Bar -->
         <div class="w-full bg-[var(--surface)] border border-[var(--line)] rounded-[var(--r)] shadow-xs focus-within:border-[var(--accent)]/50 focus-within:shadow-md transition-all modal-bar-expand">
+          {#if pendingAttachment}
+            <div class="px-4 pt-2.5 flex items-center justify-between gap-2">
+              <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[4px] bg-[var(--surface-card)] border border-[var(--line)] text-xs font-mono text-[var(--text-2)] max-w-full">
+                <span class="text-[var(--accent)] uppercase">{pendingAttachment.type}</span>
+                <span class="truncate max-w-[260px] text-[var(--text)]">{pendingAttachment.name}</span>
+                <button
+                  type="button"
+                  onclick={() => (pendingAttachment = null)}
+                  class="text-[var(--text-3)] hover:text-[var(--text)] cursor-pointer ml-1"
+                  title="Remove attachment"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          {/if}
+
+          <input
+            bind:this={fileInputEl}
+            type="file"
+            accept={ACCEPT_FORMATS}
+            class="hidden"
+            onchange={(e) => {
+              const inputEl = e.currentTarget as HTMLInputElement;
+              const f = inputEl.files?.[0];
+              if (f) handleFileSelect(f);
+              inputEl.value = "";
+            }}
+          />
+
           <!-- Textarea Input Area -->
           <div class="flex items-start gap-3 px-4 pt-3 pb-2.5">
-            <span class="text-[var(--accent)] font-mono text-[15px] font-bold select-none pt-0.5">&gt;</span>
+            <button
+              type="button"
+              onclick={() => fileInputEl?.click()}
+              disabled={isStreaming || isAttaching}
+              class="flex-shrink-0 w-7 h-7 rounded-[4px] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-30 mt-0.5"
+              title="Attach image, PDF, document, or audio"
+              aria-label="Attach file"
+            >
+              <svg viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4">
+                <path fill-rule="evenodd" d="M15.621 4.379a3 3 0 00-4.242 0l-7 7a3 3 0 004.241 4.243h.001l.497-.5a.75.75 0 011.064 1.057l-.498.501-.002.002a4.5 4.5 0 01-6.364-6.364l7-7a4.5 4.5 0 016.368 6.36l-3.455 3.553A2.625 2.625 0 119.52 9.52l3.45-3.451a.75.75 0 111.061 1.06l-3.45 3.451a1.125 1.125 0 001.587 1.595l3.454-3.553a3 3 0 000-4.242z" clip-rule="evenodd"/>
+              </svg>
+            </button>
             <textarea
               bind:this={textareaEl}
               bind:value={input}
@@ -560,7 +708,8 @@
               onblur={() => (isInputFocused = Boolean(input.trim()))}
               oninput={autoResize}
               onkeydown={handleKeydown}
-              placeholder="Ask a scientific question, evaluate calculus, or type / for tools…"
+              onpaste={handlePaste}
+              placeholder="Ask a scientific question, attach files, or type / for tools…"
               rows={isInputFocused || input.trim() ? 3 : 2}
               disabled={isStreaming}
               class="flex-1 bg-transparent text-[var(--text)] placeholder-[var(--text-3)] outline-none resize-none leading-relaxed disabled:opacity-50 max-h-44 overflow-y-auto text-[14.5px] font-mono"
@@ -580,7 +729,7 @@
               <button
                 type="button"
                 onclick={() => send(input)}
-                disabled={!input.trim()}
+                disabled={!input.trim() && !pendingAttachment}
                 class="flex-shrink-0 w-8 h-8 rounded-[5px] bg-[var(--accent)] text-white flex items-center justify-center disabled:opacity-20 hover:opacity-90 active:scale-95 transition-all cursor-pointer font-bold shadow-xs"
                 title="Send derivation (Enter)"
               >

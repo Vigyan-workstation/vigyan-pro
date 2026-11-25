@@ -23,6 +23,9 @@ export interface AttachmentPayload {
   type: string;
   data: string;
   name: string;
+  mimeType?: string;
+  extractedText?: string;
+  dataUrl?: string;
 }
 
 export interface ToolResult {

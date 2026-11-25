@@ -35,10 +35,15 @@
         ⛶
       </div>
     </button>
+  {:else if attachment.type === "audio"}
+    <!-- Audio Icon -->
+    <div class="w-14 h-14 rounded-lg bg-white/[0.04] border border-white/10 flex flex-col items-center justify-center flex-shrink-0 text-[var(--accent)]">
+      <span class="text-xl">🎵</span>
+    </div>
   {:else}
-    <!-- Document Icon -->
+    <!-- Document / PDF Icon -->
     <div class="w-14 h-14 rounded-lg bg-white/[0.04] border border-white/10 flex flex-col items-center justify-center flex-shrink-0 text-[#10b981]">
-      <span class="text-xl">📄</span>
+      <span class="text-xl">{attachment.type === "pdf" ? "📕" : "📄"}</span>
     </div>
   {/if}
 
@@ -47,8 +52,8 @@
       <span class="text-xs font-semibold text-white truncate max-w-[200px]">
         {attachment.name}
       </span>
-      <span class="text-[10px] font-mono text-[#10b981] bg-[#10b981]/10 px-1.5 py-0.5 rounded border border-[#10b981]/20">
-        {attachment.type === "image" ? "Image" : "Document"}
+      <span class="text-[10px] font-mono text-[#10b981] bg-[#10b981]/10 px-1.5 py-0.5 rounded border border-[#10b981]/20 uppercase">
+        {attachment.type}
       </span>
     </div>
     <div class="text-[11px] text-[#9ca3af] mt-0.5">

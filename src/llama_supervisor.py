@@ -477,7 +477,7 @@ def _linux_preexec() -> None:
             pass
         try:
             # Deprioritize CPU compute relative to desktop GUI / window compositor (prevents UI freeze/stutter)
-            os.nice(5)
+            os.nice(10)
         except Exception:
             pass
         if _LIBC is not None:
@@ -507,6 +507,7 @@ class LlamaServerSupervisor:
         stop_timeout: float = 5.0,
         die_with_parent: bool = True,
         max_restarts: int = 3,
+        idle_timeout_sec: float = 600.0,
         extra_env: Optional[dict[str, str]] = None,
         extra_args: Optional[Sequence[str]] = None,
     ) -> None:
@@ -541,6 +542,8 @@ class LlamaServerSupervisor:
         self._extra_args = list(extra_args) if extra_args else []
 
         self._restarts = 0
+        self._idle_timeout_sec = max(60.0, float(idle_timeout_sec))
+        self._last_activity = time.monotonic()
         self._job: Optional[int] = None  # Windows Job Object handle
         self._process: Optional[subprocess.Popen[bytes]] = None
         self._swap_lock = threading.RLock()
@@ -710,6 +713,10 @@ class LlamaServerSupervisor:
             command = self.build_command()
             if self._die_with_parent:
                 command = _with_parent_death_signal(command)
+            if sys.platform.startswith("linux") and self._explicit_command is None:
+                ionice_bin = shutil.which("ionice")
+                if ionice_bin:
+                    command = [ionice_bin, "-c", "2", "-n", "7", *command]
 
             child_env = os.environ.copy()
             if self._extra_env:
@@ -749,6 +756,7 @@ class LlamaServerSupervisor:
             if self._die_with_parent and sys.platform == "win32":
                 self._attach_to_job(self._process)
 
+            self._last_activity = time.monotonic()
             return True
 
     def _attach_to_job(self, process: subprocess.Popen[bytes]) -> None:
@@ -839,6 +847,21 @@ class LlamaServerSupervisor:
     def is_alive(self) -> bool:
         """True while child process is alive and active."""
         return self._process is not None and self._process.poll() is None
+
+    def record_activity(self) -> None:
+        """Refresh the idle timer whenever an LLM request is active."""
+        self._last_activity = time.monotonic()
+
+    def check_idle_unload(self, idle_timeout_sec: Optional[float] = None) -> bool:
+        """Stop llama-server if it has been idle longer than idle_timeout_sec."""
+        timeout = self._idle_timeout_sec if idle_timeout_sec is None else float(idle_timeout_sec)
+        if timeout <= 0 or not self.owns_process:
+            return False
+        if (time.monotonic() - self._last_activity) >= timeout:
+            logger.info("llama-server idle for %.0fs; unloading from RAM.", time.monotonic() - self._last_activity)
+            self.stop()
+            return True
+        return False
 
     # Context ceilings: the model catalog declares ideal context windows (up to
     # 262k for the 12B tier), but KV-cache allocation scales with context, so a

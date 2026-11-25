@@ -40,10 +40,11 @@ def main() -> int:
         port=find_available_port(8086),
         threads=cfg.get("cpu_threads"),
         ctx_size=cfg.get("context_window"),
+        idle_timeout_sec=float(cfg.get("idle_unload_minutes", 10)) * 60.0,
     )
     runtime.LLAMA_SUPERVISOR = supervisor
 
-    if supervisor.model_path and not supervisor.is_healthy():
+    if cfg.get("model_load_mode", "on_demand") == "on_launch" and supervisor.model_path and not supervisor.is_healthy():
         try:
             supervisor.start()
         except Exception as exc:
@@ -72,6 +73,7 @@ def main() -> int:
         while not stop_event.wait(5.0):
             try:
                 supervisor.check()
+                supervisor.check_idle_unload()
             except Exception:
                 pass
 

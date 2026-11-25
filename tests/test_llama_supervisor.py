@@ -380,6 +380,34 @@ class TestLlamaServerSupervisor(unittest.TestCase):
         # Python binary supports --version cleanly with exit code 0
         self.assertTrue(_probe_llama_server_binary(sys.executable))
 
+    def test_idle_unload_and_activity_tracking(self):
+        from llama_supervisor import find_available_port
+        from model_store import DEFAULT_CONFIG
+
+        self.assertEqual(DEFAULT_CONFIG.get("model_load_mode"), "on_demand")
+        self.assertEqual(DEFAULT_CONFIG.get("idle_unload_minutes"), 10)
+
+        sup = self._track(
+            LlamaServerSupervisor(
+                command=[sys.executable, "-c", "import time; time.sleep(30)"],
+                port=find_available_port(19100),
+                is_healthy=lambda: False,
+                idle_timeout_sec=120.0,
+            )
+        )
+        self.assertFalse(sup.check_idle_unload())
+        self.assertTrue(sup.start())
+        self.assertTrue(sup.owns_process)
+
+        # Fresh activity should NOT unload
+        sup.record_activity()
+        self.assertFalse(sup.check_idle_unload(idle_timeout_sec=120.0))
+
+        # Simulated expired idle timer should unload cleanly
+        sup._last_activity -= 300.0
+        self.assertTrue(sup.check_idle_unload(idle_timeout_sec=120.0))
+        self.assertFalse(sup.owns_process)
+
 
 if __name__ == "__main__":
     unittest.main()

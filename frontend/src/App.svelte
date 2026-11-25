@@ -28,6 +28,7 @@
   let recommendedLabel = $state<string>("Gemma 4 E2B (3.35 GB)");
   let catalogModels = $state<any[]>([]);
   let swappingModel = $state<string | null>(null);
+  let llamaLoaded = $state(false);
 
   // Theme state: "dark" (Pitch-Black Obsidian) | "light" (Academic Paper)
   let theme = $state<"dark" | "light">((typeof window !== "undefined" && (localStorage.getItem("vigyan_theme") as "dark" | "light")) || "dark");
@@ -196,10 +197,23 @@
       if (res.ok) {
         model = filename;
         activeModelName = filename;
+        llamaLoaded = true;
       }
     } catch {} finally {
       swappingModel = null;
     }
+  }
+
+  async function unloadActiveModel() {
+    modelMenuOpen = false;
+    try {
+      const host = getAgentHost();
+      const token = getVigyanToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["X-Vigyan-Token"] = token;
+      const res = await fetch(`${host}/api/models/unload`, { method: "POST", headers, body: "{}" });
+      if (res.ok) llamaLoaded = false;
+    } catch {}
   }
   // Keep the session rail in sync with the live message array.
   $effect(() => {
@@ -282,6 +296,7 @@
           const catData = await catRes.json();
           installedCount = catData.installed_count ?? 1;
           catalogModels = catData.models || [];
+          llamaLoaded = Boolean(catData.llama_loaded);
           if (catData.recommended_filename) {
             const recItem = catalogModels.find((m: any) => m.filename === catData.recommended_filename);
             if (recItem) {
@@ -358,6 +373,7 @@
           <span class="w-2.5 h-2.5 rounded-full border border-[var(--accent)] border-t-transparent animate-spin"></span>
           <span>Loading {formatModelPill(swappingModel)}…</span>
         {:else}
+          <span class="w-1.5 h-1.5 rounded-full {llamaLoaded ? 'bg-[var(--accent)]' : 'bg-[var(--text-3)]/50'}"></span>
           <span>{formatModelPill(activeModelName)}</span>
           <span class="text-[10px] text-[var(--text-3)]">▾</span>
         {/if}
@@ -389,7 +405,16 @@
               </span>
             </button>
           {/each}
-          <div class="mt-1 pt-1 border-t border-[var(--line-2)] px-2">
+          <div class="mt-1 pt-1 border-t border-[var(--line-2)] px-2 space-y-0.5">
+            {#if llamaLoaded}
+              <button
+                type="button"
+                onclick={unloadActiveModel}
+                class="w-full px-2.5 py-2 rounded text-left text-[12.5px] text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--line-2)] transition-colors cursor-pointer"
+              >
+                Unload from RAM
+              </button>
+            {/if}
             <button
               type="button"
               onclick={() => {

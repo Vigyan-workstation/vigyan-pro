@@ -828,6 +828,8 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "font_size": "md",
     "auto_open_canvas": True,
     "hf_token": "",
+    "model_load_mode": "on_demand",
+    "idle_unload_minutes": 10,
 }
 
 

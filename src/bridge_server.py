@@ -209,6 +209,7 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
                 "status": "online",
                 "agent": "Vigyan-Sovereign-Neuro-Symbolic-Bridge",
                 "llama_server": runtime.LLAMA_SUPERVISOR.is_healthy() if runtime.LLAMA_SUPERVISOR else False,
+                "llama_loaded": bool(runtime.LLAMA_SUPERVISOR and runtime.LLAMA_SUPERVISOR.owns_process),
                 "sympy": _SYMPY_ENGINE is not None,
                 "sympy_cas": True,
                 "ram_governor": {"active": True, "threshold_pct": 88.0},
@@ -228,6 +229,7 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
         if self.path.startswith("/api/models/catalog") or self.path == "/api/models" or self.path.startswith("/api/models?"):
             force = ("refresh=1" in self.path or "refresh=true" in self.path)
             payload = get_models_catalog(force_refresh=force)
+            payload["llama_loaded"] = bool(runtime.LLAMA_SUPERVISOR and runtime.LLAMA_SUPERVISOR.owns_process)
             self._send_cors(200)
             self.wfile.write(json.dumps(payload).encode("utf-8"))
             return
@@ -435,7 +437,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 self.wfile.write(b'{"error":"Forbidden: Invalid or missing X-Vigyan-Token"}')
                 return
 
-        # DoS Protection: Limit payload length to 5 MB and reject negative/malformed Content-Length
+        # DoS Protection: Limit payload length to 20 MB (supports base64 multimodal attachments)
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -446,9 +448,9 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
             self._send_cors(400)
             self.wfile.write(b'{"error":"Bad Request: Negative Content-Length"}')
             return
-        if length > 5 * 1024 * 1024:
+        if length > 20 * 1024 * 1024:
             self._send_cors(413)
-            self.wfile.write(b'{"error":"Payload Too Large: maximum allowed body size is 5 MB"}')
+            self.wfile.write(b'{"error":"Payload Too Large: maximum allowed body size is 20 MB"}')
             return
         raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
         try:
@@ -731,6 +733,13 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
             self.wfile.write(json.dumps(res).encode("utf-8"))
             return
 
+        if self.path.startswith("/api/models/unload"):
+            if runtime.LLAMA_SUPERVISOR:
+                runtime.LLAMA_SUPERVISOR.stop()
+            self._send_cors(200)
+            self.wfile.write(json.dumps({"success": True, "unloaded": True}).encode("utf-8"))
+            return
+
         if self.path.startswith("/api/models/swap"):
             raw_filename = body.get("filename")
             if not raw_filename or not isinstance(raw_filename, str):
@@ -960,22 +969,32 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
             images = body.get("images") or []
             has_image = False
             image_data_uri = None
+            audio_part = None
+            doc_context_text = ""
 
-            if isinstance(attachment, dict) and attachment.get("data"):
-                has_image = True
-                raw_data = str(attachment["data"])
-                if raw_data.startswith("data:image/"):
-                    image_data_uri = raw_data
-                else:
-                    mime = attachment.get("type") or "image/jpeg"
-                    image_data_uri = f"data:{mime};base64,{raw_data}"
-            elif images and isinstance(images, list) and len(images) > 0:
+            if isinstance(attachment, dict):
+                att_type = str(attachment.get("type") or "").lower()
+                att_name = str(attachment.get("name") or "attachment")
+                att_mime = str(attachment.get("mimeType") or attachment.get("mime") or "")
+                raw_data = str(attachment.get("dataUrl") or attachment.get("data") or "")
+                extracted = str(attachment.get("extractedText") or "").strip()
+
+                if att_type == "image" or att_mime.startswith("image/") or raw_data.startswith("data:image/"):
+                    if raw_data:
+                        has_image = True
+                        image_data_uri = raw_data if raw_data.startswith("data:image/") else f"data:{att_mime or 'image/jpeg'};base64,{raw_data}"
+                elif att_type == "audio" or att_mime.startswith("audio/") or raw_data.startswith("data:audio/"):
+                    if raw_data:
+                        b64_payload = raw_data.split(",", 1)[1] if "," in raw_data else raw_data
+                        ext = os.path.splitext(att_name)[1].lstrip(".").lower() or "wav"
+                        audio_part = {"type": "input_audio", "input_audio": {"data": b64_payload, "format": ext}}
+                elif extracted:
+                    doc_context_text = f"\n\n[Attached File: {att_name}]\n{extracted[:24000]}"
+
+            if not has_image and images and isinstance(images, list) and len(images) > 0:
                 has_image = True
                 raw_img = str(images[0])
-                if raw_img.startswith("data:image/"):
-                    image_data_uri = raw_img
-                else:
-                    image_data_uri = f"data:image/jpeg;base64,{raw_img}"
+                image_data_uri = raw_img if raw_img.startswith("data:image/") else f"data:image/jpeg;base64,{raw_img}"
 
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
@@ -1033,12 +1052,21 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
 
             # Direct mathematical plot shortcut (e.g. /plot sin(x) or plot x**2)
             clean_q = user_query.strip()
+            plot_handled = False
             if clean_q.startswith("/plot ") or clean_q.lower().startswith("plot "):
                 plot_expr = re.sub(r"^(?:/plot|plot)\s+", "", clean_q, flags=re.IGNORECASE).strip()
                 if plot_expr:
                     plot_data = evaluate_plot(plot_expr)
                     if plot_data.get("success"):
                         _emit("tool_result", plot_data)
+                        plot_handled = True
+
+            is_explicit_slash = bool(re.match(r"^/(int|diff|lim|solve|simplify|expand|factor|plot)\b", clean_q, re.IGNORECASE))
+            if is_explicit_slash and plot_handled:
+                _emit("token", f"Plotted `{clean_q}`.")
+                _emit("done", {})
+                self.close_connection = True
+                return
 
             sys_prompt = (
                 "You are Vigyan AI, a sovereign STEM, math, and physics intelligence system architected by Shreyansh Singh. "
@@ -1127,9 +1155,10 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 return
 
             # Direct SymPy Fast-Path USP:
-            # If query is an exact symbolic derivation/calculation and no local LLM is loaded or currently active,
-            # directly stream the exact closed-form solution and seal a verified receipt in <20ms!
-            if enrichment.get("sympy") and not has_active_model:
+            # If query is an exact symbolic derivation/calculation and either no local LLM is loaded
+            # OR the user invoked an explicit slash command (/int, /diff, /solve, /lim),
+            # directly stream the exact closed-form solution in <20ms without waking llama-server!
+            if enrichment.get("sympy") and (not has_active_model or is_explicit_slash):
                 s = enrichment["sympy"]
                 expr = s.get("expression", user_query)
                 res = s.get("result", "")
@@ -1200,17 +1229,22 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 if target_ctx > 2048 and avail_ram < 1.0:
                     target_ctx = 2048
 
-                if has_image and image_data_uri:
-                    user_msg_content: Any = [
-                        {"type": "text", "text": user_query or "Analyze this image in detail and explain the components, equations, or structures."},
-                        {"type": "image_url", "image_url": {"url": image_data_uri}}
+                base_text = f"{user_query}{doc_context_text}".strip()
+                if (has_image and image_data_uri) or audio_part:
+                    parts: List[Dict[str, Any]] = [
+                        {"type": "text", "text": base_text or "Analyze the attached input in detail."}
                     ]
+                    if has_image and image_data_uri:
+                        parts.append({"type": "image_url", "image_url": {"url": image_data_uri}})
+                    if audio_part:
+                        parts.append(audio_part)
+                    user_msg_content: Any = parts
                 else:
-                    user_msg_content = user_query
+                    user_msg_content = base_text
 
                 raw_messages = body.get("messages") or []
                 if raw_messages:
-                    if has_image and image_data_uri:
+                    if (has_image and image_data_uri) or audio_part or doc_context_text:
                         if raw_messages[-1].get("role") == "user":
                             raw_messages[-1]["content"] = user_msg_content
                         else:
@@ -1295,10 +1329,14 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 last_llama_exc: Optional[str] = None
                 in_think_block = [False]
 
-                # Ensure embedded llama-server is ready before attempting stream
-                if runtime.LLAMA_SUPERVISOR and not runtime.LLAMA_SUPERVISOR.is_healthy():
-                    runtime.LLAMA_SUPERVISOR.start()
-                    runtime.LLAMA_SUPERVISOR.wait_until_ready(timeout=8.0)
+                # Ensure embedded llama-server is ready before attempting stream (lazy on-demand wake-up)
+                if runtime.LLAMA_SUPERVISOR:
+                    runtime.LLAMA_SUPERVISOR.record_activity()
+                    if not runtime.LLAMA_SUPERVISOR.is_healthy():
+                        _emit("think", f"Loading {active_model or 'model'} into memory…\n")
+                        runtime.LLAMA_SUPERVISOR.start()
+                        runtime.LLAMA_SUPERVISOR.wait_until_ready(timeout=45.0)
+                        runtime.LLAMA_SUPERVISOR.record_activity()
 
                 # Primary routing: Embedded llama-server OpenAI endpoint (dynamic supervisor port)
                 ls_host = getattr(runtime.LLAMA_SUPERVISOR, "host", "127.0.0.1") if runtime.LLAMA_SUPERVISOR else "127.0.0.1"
@@ -1461,6 +1499,8 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
 
                 governor.stop()
                 hb_stop.set()
+                if runtime.LLAMA_SUPERVISOR:
+                    runtime.LLAMA_SUPERVISOR.record_activity()
                 self._parse_and_execute_tools(accumulated_text, _emit)
 
             except Exception as exc:

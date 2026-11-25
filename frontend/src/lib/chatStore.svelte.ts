@@ -25,8 +25,10 @@ export interface ReceiptMeta {
 export interface Attachment {
   name: string;
   size: number;
-  type: "image" | "document";
+  type: "image" | "pdf" | "document" | "audio";
+  mimeType?: string;
   dataUrl?: string;
+  extractedText?: string;
 }
 
 export interface Digest {
