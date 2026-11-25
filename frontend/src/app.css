@@ -185,6 +185,22 @@ textarea {
   50%      { opacity: .18; }
 }
 
+@keyframes progressShimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.progress-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--accent) 0%,
+    #fb923c 50%,
+    var(--accent) 100%
+  );
+  background-size: 200% 100%;
+  animation: progressShimmer 1.6s linear infinite;
+}
+
 .spring-card-in {
   animation: springCardIn 280ms var(--spring-bounce) both;
 }

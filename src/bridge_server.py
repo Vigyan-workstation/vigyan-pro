@@ -186,6 +186,8 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
     def _send_cors(self, status=200, content_type="application/json"):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
         origin = self.headers.get("Origin", "")
         if self._is_allowed_origin(origin):
             self.send_header("Access-Control-Allow-Origin", origin if origin else "http://127.0.0.1")
@@ -433,8 +435,17 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 self.wfile.write(b'{"error":"Forbidden: Invalid or missing X-Vigyan-Token"}')
                 return
 
-        # DoS Protection: Limit payload length to 5 MB
-        length = int(self.headers.get("Content-Length", "0"))
+        # DoS Protection: Limit payload length to 5 MB and reject negative/malformed Content-Length
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self._send_cors(400)
+            self.wfile.write(b'{"error":"Bad Request: Invalid Content-Length"}')
+            return
+        if length < 0:
+            self._send_cors(400)
+            self.wfile.write(b'{"error":"Bad Request: Negative Content-Length"}')
+            return
         if length > 5 * 1024 * 1024:
             self._send_cors(413)
             self.wfile.write(b'{"error":"Payload Too Large: maximum allowed body size is 5 MB"}')

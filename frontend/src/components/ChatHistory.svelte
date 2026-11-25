@@ -57,80 +57,80 @@
   aria-label="Navigation rail"
 >
   <!-- Linear-Style Navigation Strip -->
-  <div class="p-2.5 pb-1 flex-shrink-0 flex flex-col gap-1 border-b border-[var(--line-2)]">
+  <div class="p-3 pb-2 flex-shrink-0 flex flex-col gap-1 border-b border-[var(--line-2)]">
     <button
       type="button"
       onclick={() => onSelectView?.("workbench")}
-      class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[var(--r)] text-[12px] font-medium transition-all cursor-pointer {activeView === 'workbench'
+      class="w-full flex items-center justify-between px-3 py-2 rounded-[var(--r)] text-[13.5px] font-medium transition-all cursor-pointer {activeView === 'workbench'
         ? 'bg-white/[0.08] text-[var(--text)] font-semibold shadow-xs'
         : 'text-[var(--text-3)] hover:text-[var(--text)] hover:bg-white/[0.04]'}"
       title="Calculation Workbench"
     >
-      <div class="flex items-center gap-2">
-        <span class="text-[13px] text-[var(--accent)]">∫</span>
+      <div class="flex items-center gap-2.5">
+        <span class="text-[15px] text-[var(--accent)]">∫</span>
         <span>Workbench</span>
       </div>
-      <span class="text-[9px] font-mono text-[var(--text-3)]">⌘1</span>
+      <span class="text-[10.5px] font-mono text-[var(--text-3)]">⌘1</span>
     </button>
 
     <button
       type="button"
       onclick={() => onSelectView?.("receipts")}
-      class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[var(--r)] text-[12px] font-medium transition-all cursor-pointer {activeView === 'receipts'
+      class="w-full flex items-center justify-between px-3 py-2 rounded-[var(--r)] text-[13.5px] font-medium transition-all cursor-pointer {activeView === 'receipts'
         ? 'bg-white/[0.08] text-[var(--text)] font-semibold shadow-xs'
         : 'text-[var(--text-3)] hover:text-[var(--text)] hover:bg-white/[0.04]'}"
-      title="Receipts Archive (All verified derivations on disk)"
+      title="Receipts Archive"
     >
-      <div class="flex items-center gap-2">
-        <span class="text-[11px] text-[var(--ok)]">✓</span>
+      <div class="flex items-center gap-2.5">
+        <span class="text-[13px] text-[var(--ok)]">✓</span>
         <span>Receipts</span>
       </div>
-      <span class="text-[9px] font-mono text-[var(--text-3)]">⌘2</span>
+      <span class="text-[10.5px] font-mono text-[var(--text-3)]">⌘2</span>
     </button>
   </div>
 
-  <div class="p-2.5 flex-shrink-0">
+  <div class="p-3 flex-shrink-0">
     <button
       type="button"
       onclick={onNewChat}
-      class="w-full flex items-center justify-center gap-2 py-1.5 rounded-[var(--r)] bg-[var(--surface-card)] hover:bg-[var(--line-2)] text-[12px] font-medium text-[var(--text)] transition-all cursor-pointer border border-[var(--line)]"
+      class="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-[var(--r)] bg-[var(--surface-card)] hover:bg-[var(--line-2)] text-[13.5px] font-medium text-[var(--text)] transition-all cursor-pointer border border-[var(--line)]"
       title="Start a new derivation thread ({isMac ? '⌘' : 'Ctrl+'}N)"
     >
-      <span class="text-[var(--accent)] leading-none">+</span>
+      <span class="text-[var(--accent)] leading-none text-base">+</span>
       New Derivation
-      <span class="text-[9px] font-mono text-[var(--text-3)] border border-[var(--line)] rounded px-1">
+      <span class="text-[10px] font-mono text-[var(--text-3)] border border-[var(--line)] rounded px-1.5 py-0.5">
         {isMac ? "⌘N" : "Ctrl+N"}
       </span>
     </button>
   </div>
 
-  <div class="flex-1 overflow-y-auto px-2.5 pb-3">
+  <div class="flex-1 overflow-y-auto px-3 pb-4">
     {#if groups.length === 0}
-      <p class="text-[11px] text-[var(--text-3)] leading-relaxed px-1 pt-2">
+      <p class="text-[12.5px] text-[var(--text-3)] leading-relaxed px-1.5 pt-2">
         No past sessions yet. Conversations are saved here as you work.
       </p>
     {/if}
 
     {#each groups as [label, list]}
-      <div class="mb-3">
-        <div class="text-[9px] font-mono uppercase tracking-[0.12em] text-[var(--text-3)] px-1 py-1">{label}</div>
+      <div class="mb-3.5">
+        <div class="text-[10.5px] font-mono uppercase tracking-[0.12em] text-[var(--text-3)] px-1.5 py-1.5">{label}</div>
         {#each list as s (s.id)}
           <div
             role="button"
             tabindex="0"
-            class="group flex items-center gap-1.5 px-2 py-1.5 rounded-[var(--r)] cursor-pointer transition-colors duration-[130ms] {s.id === activeSessionId
+            class="group flex items-center gap-2 px-2.5 py-2 rounded-[var(--r)] cursor-pointer transition-colors duration-[130ms] {s.id === activeSessionId
               ? 'bg-[var(--line-2)] text-[var(--text)] font-medium'
               : 'text-[var(--text-2)] hover:bg-[var(--line)] hover:text-[var(--text)]'}"
             onclick={() => onSelectSession(s.id)}
             onkeydown={(e) => (e.key === "Enter" || e.key === " ") && onSelectSession(s.id)}
             title={s.title}
           >
-            <span class="min-w-0 flex-1 text-[12px] truncate">{s.title}</span>
-            <span class="text-[9px] font-mono text-[var(--text-3)] flex-shrink-0 group-hover:hidden">{relTime(s.lastActivity)}</span>
+            <span class="min-w-0 flex-1 text-[13.5px] truncate">{s.title}</span>
+            <span class="text-[10.5px] font-mono text-[var(--text-3)] flex-shrink-0 group-hover:hidden">{relTime(s.lastActivity)}</span>
             <button
               type="button"
               tabindex="-1"
-              class="hidden group-hover:flex w-4 h-4 items-center justify-center rounded text-[var(--text-3)] hover:text-[var(--err)] hover:bg-[var(--line-2)] flex-shrink-0 cursor-pointer"
+              class="hidden group-hover:flex w-5 h-5 items-center justify-center rounded text-[var(--text-3)] hover:text-[var(--err)] hover:bg-[var(--line-2)] flex-shrink-0 cursor-pointer text-xs"
               onclick={(e) => handleDelete(e, s.id)}
               title="Delete session"
               aria-label="Delete session {s.title}"

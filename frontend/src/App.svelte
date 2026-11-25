@@ -328,7 +328,7 @@
 
 <div
   class="h-screen w-screen bg-[var(--bg)] text-[var(--text)] overflow-hidden font-sans"
-  style="zoom: {zoomLevel}; display: grid; grid-template-rows: 38px 1fr; grid-template-columns: 220px minmax(0, 1fr);"
+  style="zoom: {zoomLevel}; display: grid; grid-template-rows: 44px 1fr; grid-template-columns: 260px minmax(0, 1fr);"
 >
 
   <!-- Transient Zoom Level HUD -->
@@ -338,28 +338,28 @@
     </div>
   {/if}
 
-  <!-- Minimal Hardware Titlebar: 38px Clean Bar -->
-  <header class="h-[38px] flex items-center justify-between px-4 border-b border-[var(--line)] bg-[var(--surface)] select-none text-xs font-mono relative z-30" style="grid-column: 1 / -1;">
+  <!-- Minimal Hardware Titlebar: 44px Clean Bar -->
+  <header class="h-[44px] flex items-center justify-between px-5 border-b border-[var(--line)] bg-[var(--surface)] select-none text-[13px] font-mono relative z-30" style="grid-column: 1 / -1;">
 
-    <!-- Left: Minimal Monospace Brand with Warm Amber Dot -->
-    <div class="flex items-center gap-2">
-      <span class="text-[13px] font-semibold tracking-tight text-[var(--text)] font-sans">Vigyan Pro <span class="text-[10px] font-mono text-[var(--text-3)] font-normal">v6.0</span></span>
-      <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" title="Air-gapped offline runtime"></span>
+    <!-- Left: Minimal Brand with Warm Amber Dot -->
+    <div class="flex items-center gap-2.5">
+      <span class="text-[15px] font-semibold tracking-tight text-[var(--text)] font-sans">Vigyan Pro <span class="text-[11px] font-mono text-[var(--text-3)] font-normal">v6.0</span></span>
+      <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" title="Local Engine Ready"></span>
     </div>
 
     <!-- Center: Sleek Single-Pill Active Model Switcher -->
     <div class="relative flex items-center">
       <button
         onclick={() => (modelMenuOpen = !modelMenuOpen)}
-        class="flex items-center gap-1.5 px-3 py-1 rounded-[var(--r)] bg-[var(--surface-card)] hover:bg-[var(--line)] text-[11px] text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] transition-all cursor-pointer font-mono"
-        title="Active computation model — click to switch or open vault"
+        class="flex items-center gap-2 px-3.5 py-1.5 rounded-[var(--r)] bg-[var(--surface-card)] hover:bg-[var(--line)] text-[13px] text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] transition-all cursor-pointer font-mono"
+        title="Switch model"
       >
         {#if swappingModel}
-          <span class="w-2 h-2 rounded-full border border-[var(--accent)] border-t-transparent animate-spin"></span>
+          <span class="w-2.5 h-2.5 rounded-full border border-[var(--accent)] border-t-transparent animate-spin"></span>
           <span>Loading {formatModelPill(swappingModel)}…</span>
         {:else}
           <span>{formatModelPill(activeModelName)}</span>
-          <span class="text-[9px] text-[var(--text-3)]">▾</span>
+          <span class="text-[10px] text-[var(--text-3)]">▾</span>
         {/if}
       </button>
 
@@ -369,10 +369,7 @@
           onclick={() => (modelMenuOpen = false)}
           class="fixed inset-0 z-30"
         ></div>
-        <div class="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 w-64 rounded-[var(--r)] bg-[var(--surface)] border border-[var(--line)] shadow-xl z-40 py-1.5 text-xs font-mono">
-          <div class="px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-3)] border-b border-[var(--line-2)] mb-1">
-            4-Bit Sovereign Fleet
-          </div>
+        <div class="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 w-72 rounded-[var(--r)] bg-[var(--surface)] border border-[var(--line)] shadow-xl z-40 py-1.5 text-[13px] font-mono">
           {#each catalogModels as m (m.filename)}
             {@const isAct = m.is_active || m.filename === activeModelName}
             <button
@@ -384,11 +381,11 @@
                   modelsOpen = true;
                 }
               }}
-              class="w-full px-3 py-1.5 text-left flex items-center justify-between hover:bg-[var(--line-2)] transition-colors cursor-pointer"
+              class="w-full px-3.5 py-2 text-left flex items-center justify-between hover:bg-[var(--line-2)] transition-colors cursor-pointer"
             >
               <span class="truncate {isAct ? 'text-[var(--text)] font-semibold' : 'text-[var(--text-2)]'}">{m.name}</span>
-              <span class="text-[10px] shrink-0 ml-2 {isAct ? 'text-[var(--accent)]' : m.is_installed ? 'text-[var(--ok)]' : 'text-[var(--text-3)]'}">
-                {isAct ? "Active" : m.is_installed ? "Swap" : m.size_formatted}
+              <span class="text-[11px] shrink-0 ml-2 {isAct ? 'text-[var(--accent)]' : m.is_installed ? 'text-[var(--ok)]' : 'text-[var(--text-3)]'}">
+                {isAct ? "Active" : m.is_installed ? "Use" : m.size_formatted}
               </span>
             </button>
           {/each}
@@ -399,9 +396,9 @@
                 modelMenuOpen = false;
                 modelsOpen = true;
               }}
-              class="w-full px-2 py-1.5 rounded text-left text-[11px] text-[var(--accent)] hover:bg-[var(--line-2)] transition-colors cursor-pointer"
+              class="w-full px-2.5 py-2 rounded text-left text-[12.5px] text-[var(--accent)] hover:bg-[var(--line-2)] transition-colors cursor-pointer"
             >
-              Open Model Vault (⌘O) →
+              Manage Models (⌘O) →
             </button>
           </div>
         </div>
@@ -409,11 +406,11 @@
     </div>
 
     <!-- Right: Minimal Theme & Settings -->
-    <div class="flex items-center gap-1.5">
+    <div class="flex items-center gap-2">
       <button
         type="button"
         onclick={toggleTheme}
-        class="w-7 h-7 flex items-center justify-center rounded-[var(--r)] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] transition-colors cursor-pointer text-xs"
+        class="w-8 h-8 flex items-center justify-center rounded-[var(--r)] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] transition-colors cursor-pointer text-sm"
         title="Toggle light/dark theme"
       >
         {theme === "dark" ? "☼" : "🌙"}
@@ -421,7 +418,7 @@
 
       <button
         onclick={() => (settingsOpen = !settingsOpen)}
-        class="w-7 h-7 flex items-center justify-center rounded-[var(--r)] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] transition-colors cursor-pointer text-xs"
+        class="w-8 h-8 flex items-center justify-center rounded-[var(--r)] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] transition-colors cursor-pointer text-sm"
         aria-label="Preferences"
         title="Preferences (⌘,)"
       >
