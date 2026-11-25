@@ -20,6 +20,7 @@
     onAction?: (actionText: string) => void;
     onDelete?: (id: string) => void;
     onReceiptClick?: (meta: ReceiptMeta) => void;
+    onOpenCanvas?: () => void;
   }
   let {
     id,
@@ -31,6 +32,8 @@
     receiptStatus,
     receiptMeta,
     onDelete,
+    onReceiptClick,
+    onOpenCanvas,
   }: Props = $props();
 
   let copied = $state(false);
@@ -204,14 +207,49 @@
       <div class="mt-3 pt-2.5 border-t border-[var(--line-2)] flex items-center justify-between text-[11px] font-mono select-none">
         <div class="flex items-center gap-2 text-[var(--text-3)]">
           {#if receiptStatus === 'verified'}
-            <span class="inline-flex items-center gap-1.5 text-[var(--ok)] text-[10px]">
+            <button
+              type="button"
+              onclick={() => receiptMeta && onReceiptClick?.(receiptMeta)}
+              class="inline-flex items-center gap-1.5 text-[var(--ok)] text-[10px] hover:underline cursor-pointer"
+              title="Inspect cryptographic derivation receipt"
+            >
               <span class="w-1.5 h-1.5 rounded-full bg-[var(--ok)]"></span>
               <span>CAS Verified</span>
-            </span>
+            </button>
+          {:else if receiptStatus === 'unable_to_check' && receiptMeta}
+            <button
+              type="button"
+              onclick={() => receiptMeta && onReceiptClick?.(receiptMeta)}
+              class="inline-flex items-center gap-1.5 text-amber-400 text-[10px] hover:underline cursor-pointer"
+              title="Inspect symbolic verification status"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+              <span>Unable to Check</span>
+            </button>
+          {:else if receiptMeta}
+            <button
+              type="button"
+              onclick={() => receiptMeta && onReceiptClick?.(receiptMeta)}
+              class="inline-flex items-center gap-1.5 text-[var(--text-3)] text-[10px] hover:text-[var(--text)] hover:underline cursor-pointer"
+              title="Inspect receipt"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-zinc-400"></span>
+              <span>Inspect Receipt</span>
+            </button>
           {/if}
         </div>
 
         <div class="flex items-center gap-2">
+          {#if role === "assistant" && onOpenCanvas}
+            <button
+              type="button"
+              onclick={onOpenCanvas}
+              class="px-2 py-0.5 rounded text-[10px] text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--line-2)] transition-colors cursor-pointer"
+              title="Open LaTeX / Artifact Studio"
+            >
+              Open LaTeX
+            </button>
+          {/if}
           {#if latexFormulas.length > 0}
             <button
               type="button"

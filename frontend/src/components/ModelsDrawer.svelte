@@ -1,7 +1,7 @@
 <script lang="ts">
-  // ModelsDrawer.svelte — Sovereign Model Vault (v5.0.8)
-  // 70% Decluttering: Pure 4 plain-English cards with Auto-Heal & Instant Activation.
-  // Directly connects to Experimentlab public models and local ~/.vigyan/models/
+  // ModelsDrawer.svelte — Sovereign 4-Bit Model Vault (v6.0)
+  // Single source of truth driven by GET /api/models/catalog:
+  // Gemma 4 E2B (3.35 GB), Gemma 4 E4B (5.15 GB), Vigyan Gen 4 7B (4.47 GB).
 
   import { onMount, onDestroy } from "svelte";
   import { getAgentHost, getVigyanToken } from "../lib/ollama";
@@ -11,7 +11,12 @@
     onClose: () => void;
     onModelSwapped?: (filename: string) => void;
     onDownloadUpdate?: (activeDownload: DownloadInfo | null) => void;
-    onCatalogUpdate?: (info: { installedCount: number; activeFilename: string; activeModelName: string }) => void;
+    onCatalogUpdate?: (info: {
+      installedCount: number;
+      activeFilename: string;
+      activeModelName: string;
+      recommendedLabel?: string;
+    }) => void;
   }
 
   let { open, onClose, onModelSwapped, onDownloadUpdate, onCatalogUpdate }: Props = $props();
@@ -38,10 +43,11 @@
     filename: string;
     licenseLabel: string;
     isPersonal?: boolean;
-    category: "core" | "moe" | "clinical";
+    category: "fast" | "core" | "stem";
     rawItem?: any;
     isInstalled: boolean;
     isActive: boolean;
+    isRecommended?: boolean;
     downloadInfo?: DownloadInfo;
   }
 
@@ -67,8 +73,12 @@
   let rawModels = $state<any[]>(getCachedCatalog());
   let downloads = $state<Record<string, DownloadInfo>>({});
   let activeFilename = $state<string>(getCachedActiveFilename());
-  let hardware = $state<{ total_ram_gb?: number }>({ total_ram_gb: 7.0 });
-  let activeCategory = $state<"all" | "core" | "moe" | "clinical">("all");
+  let recommendedFilename = $state<string>("gemma-4-E2B_q4_0-it.gguf");
+  let hardware = $state<{ total_ram_gb?: number; gpu_backend?: string; gpu_name?: string }>({
+    total_ram_gb: 8.0,
+    gpu_backend: "cpu",
+  });
+  let filterMode = $state<"all" | "installed">("all");
 
   let startingKey = $state<string | null>(null);
   let swappingKey = $state<string | null>(null);
@@ -85,103 +95,83 @@
     }, 3500);
   }
 
-  // 7 Verified Plug-and-Play Sovereign Instruments (v6.0.0)
-  const allCards: Omit<CuratedCard, "isInstalled" | "isActive" | "downloadInfo">[] = [
+  // Offline fallback matching backend 3-model 4-bit catalog exactly
+  const FALLBACK_CARDS: Omit<CuratedCard, "isInstalled" | "isActive" | "downloadInfo">[] = [
     {
-      key: "olmoe",
-      title: "OLMoE Ultra Speed (1-7B MoE)",
-      subtitle: "1B active compute, 80+ tok/s. Ultra-responsive on any laptop or battery.",
-      sizeFormatted: "4.16 GB",
-      ramRequiredGb: 2.5,
-      filename: "olmoe-1b-7b-0924-instruct-q4_k_m.gguf",
+      key: "gemma:e2b",
+      title: "Gemma 4 E2B (4-Bit QAT)",
+      subtitle: "Fastest everyday STEM, multimodal vision, and math for 8 GB laptops.",
+      sizeFormatted: "3.35 GB",
+      ramRequiredGb: 4.0,
+      filename: "gemma-4-E2B_q4_0-it.gguf",
       licenseLabel: "Apache 2.0",
-      category: "moe",
+      category: "fast",
     },
     {
-      key: "7b",
-      title: "Vigyan Gen 4 Flagship (7B)",
-      subtitle: "Doctoral proofs, physics derivations & exact SymPy AST verification.",
-      sizeFormatted: "3.23 GB",
-      ramRequiredGb: 6.5,
-      filename: "vigyan-4th-gen-7b-IQ3_M.gguf",
-      licenseLabel: "Free for Personal Use",
-      isPersonal: true,
-      category: "core",
-    },
-    {
-      key: "4b",
-      title: "Vigyan Instant (Gemma 4B)",
-      subtitle: "Fast math, calculus, and high-speed everyday STEM problem solving.",
+      key: "gemma:e4b",
+      title: "Gemma 4 E4B (4-Bit QAT)",
+      subtitle: "Higher-precision multimodal reasoning, 128k context, and physics synthesis.",
       sizeFormatted: "5.15 GB",
-      ramRequiredGb: 5.0,
-      filename: "gemma-4-e4b-qat-q4-0.gguf",
+      ramRequiredGb: 6.0,
+      filename: "gemma-4-E4B_q4_0-it.gguf",
       licenseLabel: "Apache 2.0",
       category: "core",
     },
     {
-      key: "12b",
-      title: "Gemma Advanced (12B)",
-      subtitle: "Dense multi-step reasoning, quantum physics, and advanced calculus.",
-      sizeFormatted: "6.98 GB",
-      ramRequiredGb: 11.0,
-      filename: "gemma-4-12b-qat-q4-0.gguf",
-      licenseLabel: "Apache 2.0",
-      category: "core",
-    },
-    {
-      key: "biomistral",
-      title: "BioMistral Medical & BioMed (7B)",
-      subtitle: "Clinical diagnostics, genomics, pharmacology, and PubMed literature.",
-      sizeFormatted: "4.37 GB",
-      ramRequiredGb: 7.5,
-      filename: "BioMistral-7B.Q4_K_M.gguf",
-      licenseLabel: "Apache 2.0",
-      category: "clinical",
-    },
-    {
-      key: "olmo2",
-      title: "OLMo 2 Open Science (7B)",
-      subtitle: "100% open-weight, open-data scientific model from AllenAI.",
+      key: "vigyan:7b",
+      title: "Vigyan Gen 4 7B (4-Bit)",
+      subtitle: "Doctoral proofs, physics derivations, and symbolic CAS specialization.",
       sizeFormatted: "4.47 GB",
-      ramRequiredGb: 8.0,
-      filename: "olmo-2-1124-7b-q4_k_m.gguf",
-      licenseLabel: "Apache 2.0",
-      category: "core",
-    },
-    {
-      key: "26b",
-      title: "Gemma Frontier MoE (26B-A4B)",
-      subtitle: "256k context window for ingesting complete textbooks at 4B speed.",
-      sizeFormatted: "11.8 GB",
-      ramRequiredGb: 14.0,
-      filename: "gemma-4-26B_q4_0-it.gguf",
-      licenseLabel: "Apache 2.0",
-      category: "moe",
+      ramRequiredGb: 6.5,
+      filename: "vigyan-7b-stem-q4_k_m.gguf",
+      licenseLabel: "Vigyan Research",
+      isPersonal: true,
+      category: "stem",
     },
   ];
 
+  const CARD_META_BY_FILENAME = new Map(FALLBACK_CARDS.map(c => [c.filename, c]));
+
+  const allCards = $derived<CuratedCard[]>(
+    (rawModels.length > 0 ? rawModels : FALLBACK_CARDS.map(c => ({
+      tag: c.key,
+      name: c.title,
+      domain: c.subtitle,
+      size_formatted: c.sizeFormatted,
+      ram_required_gb: c.ramRequiredGb,
+      filename: c.filename,
+      license: c.licenseLabel,
+      is_installed: false,
+      is_active: activeFilename === c.filename,
+    }))).map((m: any) => {
+      const meta = CARD_META_BY_FILENAME.get(m.filename);
+      const key = meta?.key || m.tag || m.id || m.filename;
+      const dl =
+        downloads[m.filename] ||
+        downloads[m.filename.replace(".gguf", "")] ||
+        downloads[key] ||
+        (m.tag ? downloads[m.tag] : undefined);
+      return {
+        key,
+        title: meta?.title || m.name || m.filename,
+        subtitle: meta?.subtitle || m.domain || "Local sovereign GGUF engine",
+        sizeFormatted: m.size_formatted || meta?.sizeFormatted || "4.0 GB",
+        ramRequiredGb: Number(m.ram_required_gb ?? meta?.ramRequiredGb ?? 4.0),
+        filename: m.filename,
+        licenseLabel: meta?.licenseLabel || m.license || "Local GGUF",
+        isPersonal: meta?.isPersonal ?? m.filename.includes("vigyan"),
+        category: meta?.category || "core",
+        rawItem: m,
+        isInstalled: Boolean(m.is_installed),
+        isActive: Boolean(m.is_active || (activeFilename && activeFilename === m.filename)),
+        isRecommended: m.filename === recommendedFilename,
+        downloadInfo: dl,
+      };
+    })
+  );
+
   const cards = $derived<CuratedCard[]>(
-    allCards
-      .filter(c => activeCategory === "all" || c.category === activeCategory)
-      .map(card => {
-        const raw = rawModels.find(m =>
-          m.filename === card.filename ||
-          (card.key === "7b" && (m.filename === "vigyan-4th-gen-7b-IQ3_M.gguf" || m.filename === "vigyan-gen4-7b-q4_k_m.gguf" || m.filename === "vigyan-7b-quad-master-q4_k_m.gguf"))
-        );
-        const dl = downloads[card.filename] ||
-                   downloads[card.filename.replace(".gguf", "")] ||
-                   downloads[card.key] ||
-                   (raw ? (downloads[raw.tag] || downloads[raw.id]) : undefined);
-        const isInst = raw ? Boolean(raw.is_installed) : false;
-        const isAct = raw ? Boolean(raw.is_active) : (activeFilename === card.filename);
-        return {
-          ...card,
-          rawItem: raw,
-          isInstalled: isInst,
-          isActive: isAct,
-          downloadInfo: dl,
-        };
-      })
+    filterMode === "installed" ? allCards.filter(c => c.isInstalled) : allCards
   );
 
   async function fetchCatalog() {
@@ -196,6 +186,9 @@
         const data = await res.json();
         rawModels = data.models || [];
         activeFilename = data.active_filename || "";
+        if (data.recommended_filename) {
+          recommendedFilename = data.recommended_filename;
+        }
         try {
           localStorage.setItem("vigyan_models_catalog", JSON.stringify(rawModels));
           localStorage.setItem("vigyan_active_filename", activeFilename);
@@ -205,12 +198,14 @@
         }
 
         const activeItem = rawModels.find(m => m.filename === activeFilename || m.is_active);
+        const recItem = rawModels.find(m => m.filename === recommendedFilename) || rawModels[0];
         const installedCount = rawModels.filter(m => m.is_installed).length;
         if (onCatalogUpdate) {
           onCatalogUpdate({
             installedCount,
             activeFilename,
-            activeModelName: activeItem ? activeItem.name : "Gemma 4 E4B",
+            activeModelName: activeItem ? activeItem.name : "",
+            recommendedLabel: recItem ? `${recItem.name} (${recItem.size_formatted})` : undefined,
           });
         }
       }
@@ -283,7 +278,10 @@
   }
 
   export function downloadFlagship() {
-    const flagship = cards.find(c => c.key === "olmoe") || cards.find(c => c.key === "7b") || cards[0];
+    const flagship =
+      allCards.find(c => c.filename === recommendedFilename) ||
+      allCards.find(c => c.filename === "gemma-4-E2B_q4_0-it.gguf") ||
+      allCards[0];
     if (flagship) {
       handleDownload(flagship);
     }
@@ -409,32 +407,25 @@
     </button>
   </div>
 
-  <!-- Category Filter Tabs -->
-  <div class="px-6 py-2.5 border-b border-[var(--line-2)] flex items-center gap-1.5 bg-[var(--surface-card)] text-xs font-mono select-none overflow-x-auto">
-    <button
-      onclick={() => (activeCategory = "all")}
-      class="px-2.5 py-1 rounded-[var(--r)] transition-all cursor-pointer {activeCategory === 'all' ? 'bg-[var(--line)] text-[var(--text)] font-semibold shadow-xs' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
-    >
-      All ({allCards.length})
-    </button>
-    <button
-      onclick={() => (activeCategory = "moe")}
-      class="px-2.5 py-1 rounded-[var(--r)] transition-all cursor-pointer {activeCategory === 'moe' ? 'bg-[var(--line)] text-[var(--text)] font-semibold shadow-xs' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
-    >
-      ⚡ Ultra-MoE
-    </button>
-    <button
-      onclick={() => (activeCategory = "core")}
-      class="px-2.5 py-1 rounded-[var(--r)] transition-all cursor-pointer {activeCategory === 'core' ? 'bg-[var(--line)] text-[var(--text)] font-semibold shadow-xs' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
-    >
-      🔬 Core Fleet
-    </button>
-    <button
-      onclick={() => (activeCategory = "clinical")}
-      class="px-2.5 py-1 rounded-[var(--r)] transition-all cursor-pointer {activeCategory === 'clinical' ? 'bg-[var(--line)] text-[var(--text)] font-semibold shadow-xs' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
-    >
-      🧬 BioMed
-    </button>
+  <!-- Filter & Hardware Strip -->
+  <div class="px-6 py-2.5 border-b border-[var(--line-2)] flex items-center justify-between gap-2 bg-[var(--surface-card)] text-xs font-mono select-none">
+    <div class="flex items-center gap-1.5">
+      <button
+        onclick={() => (filterMode = "all")}
+        class="px-2.5 py-1 rounded-[var(--r)] transition-all cursor-pointer {filterMode === 'all' ? 'bg-[var(--line)] text-[var(--text)] font-semibold shadow-xs' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
+      >
+        All ({allCards.length})
+      </button>
+      <button
+        onclick={() => (filterMode = "installed")}
+        class="px-2.5 py-1 rounded-[var(--r)] transition-all cursor-pointer {filterMode === 'installed' ? 'bg-[var(--line)] text-[var(--text)] font-semibold shadow-xs' : 'text-[var(--text-3)] hover:text-[var(--text)]'}"
+      >
+        Installed ({allCards.filter(c => c.isInstalled).length})
+      </button>
+    </div>
+    <span class="text-[10px] text-[var(--text-3)] truncate" title={hardware.gpu_name || "Local Hardware"}>
+      {Math.round((hardware.total_ram_gb || 8) * 10) / 10} GB RAM · {(hardware.gpu_backend || "cpu").toUpperCase()}
+    </span>
   </div>
 
   <!-- Status Notification -->
@@ -541,19 +532,19 @@
             <!-- Hardware guidance for low-RAM laptops -->
             <div class="flex items-center gap-2">
               <span class="text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-1 rounded-lg">
-                Requires 16GB+ RAM
+                Needs {card.ramRequiredGb} GB RAM
               </span>
               <button
                 onclick={() => {
-                  const c4b = cards.find(c => c.key === "4b");
-                  if (c4b) {
-                    if (c4b.isInstalled) handleSwap(c4b);
-                    else handleDownload(c4b);
+                  const e2b = allCards.find(c => c.filename === "gemma-4-E2B_q4_0-it.gguf");
+                  if (e2b) {
+                    if (e2b.isInstalled) handleSwap(e2b);
+                    else handleDownload(e2b);
                   }
                 }}
                 class="px-3 py-1.5 rounded-[var(--r)] text-xs font-medium text-[var(--text)] bg-[var(--line-2)] hover:bg-[var(--line)] transition-all cursor-pointer"
               >
-                Use 4B Daily ›
+                Use Gemma 4 E2B ›
               </button>
             </div>
           {:else}
@@ -574,7 +565,7 @@
 
   <!-- Minimal Executive Footer -->
   <div class="px-6 py-3.5 border-t border-[var(--line)] bg-[var(--surface)] flex items-center justify-between text-[11px] font-mono text-[var(--text-3)] flex-shrink-0">
-    <span>Public on Experimentlab</span>
-    <span>Zero Token Required</span>
+    <span>4-Bit Sovereign Vault</span>
+    <span>100% Air-Gapped Inference</span>
   </div>
 </aside>

@@ -8,7 +8,7 @@
 
 set -e
 
-RAW_VERSION="5.0.8"
+RAW_VERSION="6.0.0"
 BUNDLE_WEIGHTS=false
 
 for arg in "$@"; do
@@ -38,9 +38,11 @@ cd "$SCRIPT_DIR"
 DIST_DIR="$SCRIPT_DIR/dist"
 mkdir -p "$DIST_DIR"
 
-MODEL_SOURCE="${MODEL_SOURCE:-$HOME/.vigyan/models/gemma-4-e4b-qat-q4-0.gguf}"
-if [ ! -f "$MODEL_SOURCE" ] && [ -f "$SCRIPT_DIR/models/gemma-4-e4b-qat-q4-0.gguf" ]; then
-    MODEL_SOURCE="$SCRIPT_DIR/models/gemma-4-e4b-qat-q4-0.gguf"
+MODEL_SOURCE="${MODEL_SOURCE:-$HOME/.vigyan/models/gemma-4-E2B_q4_0-it.gguf}"
+if [ ! -f "$MODEL_SOURCE" ] && [ -f "$SCRIPT_DIR/models/gemma-4-E2B_q4_0-it.gguf" ]; then
+    MODEL_SOURCE="$SCRIPT_DIR/models/gemma-4-E2B_q4_0-it.gguf"
+elif [ ! -f "$MODEL_SOURCE" ] && [ -f "$HOME/.vigyan/models/gemma-4-E4B_q4_0-it.gguf" ]; then
+    MODEL_SOURCE="$HOME/.vigyan/models/gemma-4-E4B_q4_0-it.gguf"
 fi
 
 # Locate llama-server binary for Linux / host
@@ -85,10 +87,6 @@ chmod -R a+rX "$DEB_STAGE/opt/vigyan-pro/assets"
 find "$DEB_STAGE/opt/vigyan-pro/src" -type f \( -name "*.sh" -o -name "launch_*.py" -o -name "run.py" \) -exec chmod +x {} +
 cp "$SCRIPT_DIR/bin/vigyan-pro" "$DEB_STAGE/opt/vigyan-pro/bin/vigyan-pro"
 chmod +x "$DEB_STAGE/opt/vigyan-pro/bin/vigyan-pro"
-if [ -f "$SCRIPT_DIR/bin/vigyan" ]; then
-    cp "$SCRIPT_DIR/bin/vigyan" "$DEB_STAGE/opt/vigyan-pro/bin/vigyan"
-    chmod +x "$DEB_STAGE/opt/vigyan-pro/bin/vigyan"
-fi
 
 # Copy llama-server into staged bin
 if [ -n "$LLAMA_SERVER_SRC" ]; then
@@ -104,11 +102,8 @@ if [ "$BUNDLE_WEIGHTS" = true ] && [ -f "$MODEL_SOURCE" ]; then
     cp "$MODEL_SOURCE" "$DEB_STAGE/opt/vigyan-pro/models/"
 fi
 
-# Symlinks in /usr/bin
+# Symlink in /usr/bin
 ln -s "/opt/vigyan-pro/bin/vigyan-pro" "$DEB_STAGE/usr/bin/vigyan-pro"
-if [ -f "$SCRIPT_DIR/bin/vigyan" ]; then
-    ln -s "/opt/vigyan-pro/bin/vigyan" "$DEB_STAGE/usr/bin/vigyan"
-fi
 
 # Desktop Entry
 cp "$SCRIPT_DIR/assets/vigyan-pro.desktop" "$DEB_STAGE/usr/share/applications/vigyan-pro.desktop"
@@ -201,9 +196,6 @@ chmod -R a+rX "$TAR_STAGE/assets"
 chmod -R a+rX "$TAR_STAGE/bin"
 find "$TAR_STAGE/src" -type f \( -name "*.sh" -o -name "launch_*.py" -o -name "run.py" \) -exec chmod +x {} +
 chmod +x "$TAR_STAGE/bin/vigyan-pro"
-if [ -f "$TAR_STAGE/bin/vigyan" ]; then
-    chmod +x "$TAR_STAGE/bin/vigyan"
-fi
 
 if [ -n "$LLAMA_SERVER_SRC" ]; then
     cp -L "$LLAMA_SERVER_SRC" "$TAR_STAGE/bin/llama-server"
@@ -222,13 +214,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 exec "$SCRIPT_DIR/bin/vigyan-pro" "$@"
 EOF
 chmod +x "$TAR_STAGE/launch.sh"
-
-cat <<'EOF' > "$TAR_STAGE/vigyan.sh"
-#!/usr/bin/env bash
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec "$SCRIPT_DIR/bin/vigyan" "$@"
-EOF
-chmod +x "$TAR_STAGE/vigyan.sh"
 
 TAR_OUTPUT="$DIST_DIR/vigyan-pro_${VERSION}_linux_x86_64.tar.gz"
 tar --use-compress-program="gzip -1" -cf "$TAR_OUTPUT" -C "$SCRIPT_DIR/.build_tar" vigyan-pro
@@ -306,79 +291,6 @@ pause
 exit /b 1
 EOF
 
-cat <<'EOF' > "$WIN_STAGE/Vigyan-CLI.bat"
-@echo off
-setlocal EnableDelayedExpansion
-title Vigyan Pro CLI
-
-:: Check if running from unextracted zip / %TEMP% directory
-set "CURRENT_DIR=%~dp0"
-echo !CURRENT_DIR! | findstr /i "\\AppData\\Local\\Temp\\" >nul 2>&1
-if %ERRORLEVEL% equ 0 goto :UNEXTRACTED_ERROR
-
-if not exist "%~dp0src\vigyan_cli.py" goto :UNEXTRACTED_ERROR
-
-cd /d "%~dp0"
-
-:: Auto-detect Python executable
-set "PYTHON_CMD="
-if exist "%~dp0bin\python\python.exe" (
-    set "PYTHON_CMD=%~dp0bin\python\python.exe"
-    goto :PYTHON_FOUND
-)
-if exist "%~dp0.venv\Scripts\python.exe" (
-    set "PYTHON_CMD=%~dp0.venv\Scripts\python.exe"
-    goto :PYTHON_FOUND
-)
-where py >nul 2>&1
-if %ERRORLEVEL% equ 0 (
-    set "PYTHON_CMD=py"
-    goto :PYTHON_FOUND
-)
-where python >nul 2>&1
-if %ERRORLEVEL% equ 0 (
-    set "PYTHON_CMD=python"
-    goto :PYTHON_FOUND
-)
-
-:PYTHON_NOT_FOUND
-color 0C
-echo ===============================================================================
-echo  [ERROR] Python executable not found on your system!
-echo ===============================================================================
-echo.
-echo  Python 3.10+ is required. Install via Windows Package Manager:
-echo    winget install Python.Python.3.12
-echo.
-echo  Or download from https://www.python.org/downloads/
-echo  (Ensure "Add python.exe to PATH" is checked during installation)
-echo.
-echo ===============================================================================
-pause
-exit /b 1
-
-:PYTHON_FOUND
-"%PYTHON_CMD%" "%~dp0src\vigyan_cli.py" %*
-exit /b %ERRORLEVEL%
-
-:UNEXTRACTED_ERROR
-color 0C
-echo ===============================================================================
-echo  [ERROR] Vigyan Pro CLI is running directly from an unextracted ZIP archive!
-echo ===============================================================================
-echo.
-echo  Windows opened this file from the virtual ZIP preview folder without extracting.
-echo.
-echo  To run Vigyan Pro CLI properly:
-echo    1. Close this window.
-echo    2. Right-click the downloaded .zip file and select 'Extract All...'.
-echo    3. Open the extracted folder and double-click Vigyan-CLI.bat.
-echo.
-echo ===============================================================================
-pause
-exit /b 1
-EOF
-
 WIN_OUTPUT="$DIST_DIR/vigyan-pro_${VERSION}_windows_x86_64.zip"
 if which zip >/dev/null 2>&1; then
     (cd "$SCRIPT_DIR/.build_win" && zip -1 -r -q "$WIN_OUTPUT" vigyan-pro)
@@ -405,10 +317,6 @@ mkdir -p "$MAC_STAGE/bin"
 chmod -R a+rX "$MAC_STAGE/src"
 chmod -R a+rX "$MAC_STAGE/assets"
 find "$MAC_STAGE/src" -type f \( -name "*.sh" -o -name "launch_*.py" -o -name "run.py" \) -exec chmod +x {} +
-if [ -f "$SCRIPT_DIR/bin/vigyan" ]; then
-    cp "$SCRIPT_DIR/bin/vigyan" "$MAC_STAGE/bin/vigyan"
-    chmod +x "$MAC_STAGE/bin/vigyan"
-fi
 
 if [ -f "$HOME/.vigyan/cache/llama_mac.tar.gz" ]; then
     echo "==> Bundling native macOS Apple Silicon/Universal llama-server & dylibs..."
@@ -441,13 +349,6 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 exec "$DIR/src/launch_mac.sh" "$@"
 EOF
 chmod +x "$MAC_STAGE/launch.sh"
-
-cat <<'EOF' > "$MAC_STAGE/vigyan.sh"
-#!/usr/bin/env bash
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec "$DIR/bin/vigyan" "$@"
-EOF
-chmod +x "$MAC_STAGE/vigyan.sh"
 
 cat <<'EOF' > "$MAC_STAGE/Vigyan-Pro.command"
 #!/usr/bin/env bash

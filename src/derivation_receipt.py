@@ -219,7 +219,7 @@ def generate_derivation_receipt(
 
     body["id"] = body_id
     body["reproduce"] = {
-        "command": "vigyan verify receipt.json",
+        "command": "python3 src/derivation_receipt.py receipt.json",
         "expected_hash": body_id
     }
 
@@ -243,6 +243,78 @@ def _clean_expected_exact(raw_str: str) -> str:
             s = s[:-len(u)].strip()
             break
     return s or str(raw_str or "").strip()
+
+
+def _is_safe_receipt_ast(expr_str: str) -> bool:
+    """Validate receipt expression syntax via a strict AST allowlist before SymPy parsing."""
+    import ast
+    import re
+    s = (expr_str or "").strip()
+    if not s or len(s) > 1000:
+        return False
+    disallowed = {
+        "import", "eval", "exec", "open", "os", "sys", "subprocess",
+        "lambda", "globals", "locals", "getattr", "setattr", "delattr",
+        "system", "pty", "shutil", "compile", "breakpoint", "quit", "exit",
+    }
+    try:
+        tree = ast.parse(s, mode="eval")
+    except Exception:
+        return False
+    allowed_nodes = (
+        ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant,
+        ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow,
+        ast.FloorDiv, ast.Mod, ast.UAdd, ast.USub, ast.Name,
+        ast.Call, ast.Load, ast.Tuple, ast.List, ast.Dict,
+        ast.BitXor, ast.BitAnd, ast.Invert, ast.keyword,
+    )
+    for node in ast.walk(tree):
+        if not isinstance(node, allowed_nodes):
+            return False
+        if isinstance(node, ast.Attribute):
+            return False
+        if isinstance(node, ast.Name):
+            if node.id.startswith("__") or node.id.lower() in disallowed:
+                return False
+            if not re.match(r"^[a-zA-Z][a-zA-Z0-9_]*$", node.id):
+                return False
+    return True
+
+
+def _safe_sympy_parse(expr_str: str, sp: Any, parse_expr: Any, transformations: Any) -> Any:
+    """Parse a receipt math string inside an isolated local_dict with empty builtins."""
+    cleaned = str(expr_str or "").strip().replace("^", "**")
+    if not _is_safe_receipt_ast(cleaned):
+        raise ValueError(f"Disallowed syntax in receipt expression: {expr_str!r}")
+    local_dict = {
+        "x": sp.Symbol("x"), "y": sp.Symbol("y"), "z": sp.Symbol("z"),
+        "t": sp.Symbol("t"), "s": sp.Symbol("s"), "n": sp.Symbol("n", integer=True),
+        "k": sp.Symbol("k"), "a": sp.Symbol("a"), "b": sp.Symbol("b"),
+        "c": sp.Symbol("c"), "m": sp.Symbol("m"), "r": sp.Symbol("r"),
+        "R": sp.Symbol("R"), "L": sp.Symbol("L"), "C": sp.Symbol("C"),
+        "V": sp.Symbol("V"), "I": sp.Symbol("I"), "q": sp.Symbol("q"),
+        "C1": sp.Symbol("C1"), "C2": sp.Symbol("C2"),
+        "pi": sp.pi, "e": sp.E, "E": sp.E, "oo": sp.oo, "inf": sp.oo,
+        "I_imag": sp.I, "nan": sp.nan, "zoo": sp.zoo,
+        "sin": sp.sin, "cos": sp.cos, "tan": sp.tan, "asin": sp.asin, "acos": sp.acos, "atan": sp.atan,
+        "sinh": sp.sinh, "cosh": sp.cosh, "tanh": sp.tanh, "exp": sp.exp,
+        "log": sp.log, "ln": sp.log, "sqrt": sp.sqrt, "Abs": sp.Abs, "abs": sp.Abs,
+        "diff": sp.diff, "integrate": sp.integrate, "Integral": sp.Integral,
+        "solve": sp.solve, "simplify": sp.simplify, "expand": sp.expand,
+        "factor": sp.factor, "limit": sp.limit, "series": sp.series,
+        "dsolve": sp.dsolve, "Matrix": sp.Matrix, "Eq": sp.Eq,
+        "Derivative": sp.Derivative, "Function": sp.Function,
+        "Integer": sp.Integer, "Float": sp.Float, "Rational": sp.Rational, "Number": sp.Number,
+        "Symbol": sp.Symbol,
+    }
+    import ast
+    tree = ast.parse(cleaned, mode="eval")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id not in local_dict:
+            local_dict[node.id] = sp.Symbol(node.id)
+    if "dsolve" in cleaned or "Derivative" in cleaned:
+        local_dict["y"] = sp.Function("y")
+    return parse_expr(cleaned, local_dict=local_dict, global_dict={"__builtins__": {}}, transformations=transformations)
 
 
 def verify_derivation_receipt(receipt: Dict[str, Any]) -> Tuple[bool, str, Dict[str, Any]]:
@@ -311,14 +383,14 @@ def verify_derivation_receipt(receipt: Dict[str, Any]) -> Tuple[bool, str, Dict[
             return False, f"Step {s.get('step')} missing expression string", {}
 
         try:
-            parsed = parse_expr(expr_str, transformations=transformations)
+            parsed = _safe_sympy_parse(expr_str, sp, parse_expr, transformations)
             res = parsed.doit() if hasattr(parsed, "doit") else parsed
             res_str = str(res).strip()
             res_latex = sp.latex(res)
 
             # Check mathematical equivalence with sanitization
             clean_expected = _clean_expected_exact(expected_exact)
-            expected_parsed = parse_expr(clean_expected, transformations=transformations)
+            expected_parsed = _safe_sympy_parse(clean_expected, sp, parse_expr, transformations)
             diff = 0
             if (
                 res == expected_parsed

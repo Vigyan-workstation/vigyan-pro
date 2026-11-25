@@ -6,11 +6,10 @@
 
 #define MyAppName "Vigyan Pro Workstation"
 #define MyAppShortName "Vigyan Pro"
-#define MyAppVersion "5.0.8"
+#define MyAppVersion "6.0.0"
 #define MyAppPublisher "ExperimentLab AI"
 #define MyAppURL "https://experimentlab.in"
 #define MyAppExeName "Vigyan-Pro.bat"
-#define MyAppCliExeName "Vigyan-CLI.bat"
 
 [Setup]
 ; Basic Application Info
@@ -52,12 +51,10 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-Name: "addtopath"; Description: "Add Vigyan CLI to User PATH (Command Prompt & PowerShell)"; GroupDescription: "Command Line Integration:"; Flags: unchecked
 
 [Files]
 ; Root scripts and documents
 Source: "..\Vigyan-Pro.bat"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\Vigyan-CLI.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion isreadme
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -73,7 +70,6 @@ Source: "..\bin\*"; DestDir: "{app}\bin"; Flags: ignoreversion recursesubdirs cr
 [Icons]
 ; Start Menu shortcuts
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\assets\icons\vigyan-pro.ico"; Comment: "Vigyan Pro Sovereign Edge Intelligence Studio"
-Name: "{autoprograms}\{#MyAppName} CLI"; Filename: "{app}\{#MyAppCliExeName}"; IconFilename: "{app}\assets\icons\vigyan-pro.ico"; Comment: "Vigyan Pro Sovereign Command Line Interface"
 Name: "{autoprograms}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\assets\icons\vigyan-pro.ico"
 
 ; Optional Desktop shortcut
@@ -86,65 +82,6 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 ; Register App Paths for Windows Run Dialog (Win+R)
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\{#MyAppExeName}"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\{#MyAppExeName}"; ValueType: string; ValueName: "Path"; ValueData: "{app}"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\vigyan.exe"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppCliExeName}"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\vigyan.exe"; ValueType: string; ValueName: "Path"; ValueData: "{app}"; Flags: uninsdeletekey
 
 [Code]
-// Helper procedure to add a folder to User PATH in registry
-procedure AddPathToEnv(PathToAdd: string);
-var
-  CurrentPath: string;
-begin
-  if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', CurrentPath) then
-    CurrentPath := '';
-
-  if Pos(';' + PathToAdd + ';', ';' + CurrentPath + ';') = 0 then
-  begin
-    if (CurrentPath <> '') and (CurrentPath[Length(CurrentPath)] <> ';') then
-      CurrentPath := CurrentPath + ';';
-    CurrentPath := CurrentPath + PathToAdd;
-    RegWriteStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', CurrentPath);
-  end;
-end;
-
-// Helper procedure to remove a folder from User PATH in registry on uninstall
-procedure RemovePathFromEnv(PathToRemove: string);
-var
-  CurrentPath: string;
-  P: Integer;
-begin
-  if RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', CurrentPath) then
-  begin
-    // Check if path exists surrounded by delimiters
-    P := Pos(';' + Uppercase(PathToRemove) + ';', ';' + Uppercase(CurrentPath) + ';');
-    if P > 0 then
-    begin
-      CurrentPath := ';' + CurrentPath + ';';
-      StringChangeEx(CurrentPath, ';' + PathToRemove + ';', ';', True);
-      if (Length(CurrentPath) > 0) and (CurrentPath[1] = ';') then
-        Delete(CurrentPath, 1, 1);
-      if (Length(CurrentPath) > 0) and (CurrentPath[Length(CurrentPath)] = ';') then
-        Delete(CurrentPath, Length(CurrentPath), 1);
-      RegWriteStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', CurrentPath);
-    end;
-  end;
-end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
-begin
-  if CurStep = ssPostInstall then
-  begin
-    if IsTaskSelected('addtopath') then
-    begin
-      AddPathToEnv(ExpandConstant('{app}'));
-    end;
-  end;
-end;
-
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-begin
-  if CurUninstallStep = usPostUninstall then
-  begin
-    RemovePathFromEnv(ExpandConstant('{app}'));
-  end;
-end;
+// Reserved for future desktop post-install hooks

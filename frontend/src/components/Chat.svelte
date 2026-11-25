@@ -3,7 +3,7 @@
   // Obsidian Titanium monochrome styling for focused scientific derivation.
   import { onMount } from "svelte";
   import { streamChat, DEFAULT_MODEL, stripTokens } from "../lib/ollama";
-  import { chatStore } from "../lib/chatStore.svelte";
+  import { chatStore, type ReceiptMeta } from "../lib/chatStore.svelte";
   import ThinkingBlock from "./ThinkingBlock.svelte";
   import MessageBubble from "./MessageBubble.svelte";
   import DockedActionBar from "./DockedActionBar.svelte";
@@ -12,6 +12,7 @@
     model: string;
     fontSize?: "sm" | "md" | "lg";
     installedCount?: number;
+    recommendedLabel?: string;
     activeDownload?: {
       filename?: string;
       name?: string;
@@ -25,17 +26,22 @@
     onPauseDownload?: (dl: any) => void;
     onResumeDownload?: (dl: any) => void;
     onCancelDownload?: (dl: any) => void;
+    onReceiptClick?: (meta: ReceiptMeta) => void;
+    onOpenCanvas?: (msg: { id: string; content: string; receiptStatus?: string; receiptMeta?: ReceiptMeta }) => void;
   }
   let {
     model,
     fontSize = "md",
     installedCount = 1,
+    recommendedLabel = "Gemma 4 E2B (3.35 GB)",
     activeDownload = null,
     onStartDownload,
     onOpenModels,
     onPauseDownload,
     onResumeDownload,
     onCancelDownload,
+    onReceiptClick,
+    onOpenCanvas,
   }: Props = $props();
 
   let input = $state("");
@@ -367,6 +373,13 @@
                   digest={msg.digest}
                   receiptStatus={msg.receiptStatus}
                   receiptMeta={msg.receiptMeta}
+                  onReceiptClick={(meta) => onReceiptClick?.(meta)}
+                  onOpenCanvas={() => onOpenCanvas?.({
+                    id: msg.id,
+                    content: msg.content,
+                    receiptStatus: msg.receiptStatus,
+                    receiptMeta: msg.receiptMeta,
+                  })}
                   onDelete={(id) => chatStore.deleteMessage(id)}
                 />
               {/if}
@@ -468,7 +481,7 @@
                 onclick={onStartDownload}
                 class="px-4 py-1.5 rounded-[var(--r)] text-xs font-mono font-medium bg-[var(--accent)] hover:opacity-90 text-white shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
               >
-                <span>Download Flagship (2.5 GB)</span>
+                <span>Download {recommendedLabel}</span>
               </button>
               {#if onOpenModels}
                 <button

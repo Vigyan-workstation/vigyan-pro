@@ -8,18 +8,26 @@
   import ModelsDrawer, { type DownloadInfo } from "./components/ModelsDrawer.svelte";
   import ChatHistory from "./components/ChatHistory.svelte";
   import ReceiptsArchive from "./components/ReceiptsArchive.svelte";
+  import ReceiptInspector from "./components/ReceiptInspector.svelte";
+  import ArtifactStudio from "./components/ArtifactStudio.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
   import { checkOllamaStatus, DEFAULT_MODEL, getAgentHost, getVigyanToken } from "./lib/ollama";
   import { chatStore, type ReceiptMeta } from "./lib/chatStore.svelte";
   import { sessionStore } from "./lib/sessionStore.svelte";
+  import { artifactStore } from "./lib/artifactStore.svelte";
 
   let settingsOpen = $state(false);
   let modelsOpen = $state(false);
+  let modelMenuOpen = $state(false);
   let paletteOpen = $state(false);
   let activeView = $state<"workbench" | "receipts" | "settings">("workbench");
   let model = $state(DEFAULT_MODEL);
   let activeModelName = $state<string>("");
   let fontSize = $state<"sm" | "md" | "lg">("md");
+  let inspectedReceipt = $state<ReceiptMeta | null>(null);
+  let recommendedLabel = $state<string>("Gemma 4 E2B (3.35 GB)");
+  let catalogModels = $state<any[]>([]);
+  let swappingModel = $state<string | null>(null);
 
   // Theme state: "dark" (Pitch-Black Obsidian) | "light" (Academic Paper)
   let theme = $state<"dark" | "light">((typeof window !== "undefined" && (localStorage.getItem("vigyan_theme") as "dark" | "light")) || "dark");
@@ -138,9 +146,61 @@
 
   const paletteCommands = $derived([
     { label: "New Chat", shortcut: "⌘N", action: newChat },
+    { label: "Workbench", shortcut: "⌘1", action: () => (activeView = "workbench") },
+    { label: "Receipts Archive", shortcut: "⌘2", action: () => (activeView = "receipts") },
     { label: "Intelligence Models", shortcut: "⌘⇧M", action: () => (modelsOpen = true) },
     { label: "Settings", shortcut: "⌘,", action: () => (settingsOpen = true) },
   ]);
+
+  function openReceiptInspector(meta: ReceiptMeta) {
+    artifactStore.closeArtifact();
+    inspectedReceipt = meta;
+  }
+
+  function openCanvasFromMessage(msg: {
+    id: string;
+    content: string;
+    receiptStatus?: string;
+    receiptMeta?: ReceiptMeta;
+  }) {
+    inspectedReceipt = null;
+    artifactStore.openArtifact({
+      id: msg.id,
+      title: msg.receiptMeta?.expression
+        ? `Derivation · ${msg.receiptMeta.expression.slice(0, 32)}`
+        : "STEM Derivation Studio",
+      type: "derivation",
+      content: msg.content,
+      latexSource: msg.content,
+      sympyResidual: msg.receiptMeta?.residual,
+      verified: msg.receiptStatus === "verified",
+      receiptStatus: (msg.receiptStatus as any) || "unverified",
+      createdAt: Date.now(),
+    });
+  }
+
+  async function quickSwapModel(filename: string) {
+    modelMenuOpen = false;
+    if (swappingModel) return;
+    swappingModel = filename;
+    try {
+      const host = getAgentHost();
+      const token = getVigyanToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["X-Vigyan-Token"] = token;
+      const res = await fetch(`${host}/api/models/swap`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ filename }),
+      });
+      if (res.ok) {
+        model = filename;
+        activeModelName = filename;
+      }
+    } catch {} finally {
+      swappingModel = null;
+    }
+  }
   // Keep the session rail in sync with the live message array.
   $effect(() => {
     if (chatStore.messages.length > 0 && sessionId) {
@@ -188,17 +248,21 @@
         e.preventDefault();
         settingsOpen = !settingsOpen;
       } else if (isMeta && e.key.toLowerCase() === "w") {
-        if (modelsOpen || settingsOpen || paletteOpen || artifactStore.activeArtifact) {
+        if (modelsOpen || settingsOpen || paletteOpen || modelMenuOpen || inspectedReceipt || artifactStore.activeArtifact) {
           e.preventDefault();
           if (modelsOpen) modelsOpen = false;
           if (settingsOpen) settingsOpen = false;
           if (paletteOpen) paletteOpen = false;
+          if (modelMenuOpen) modelMenuOpen = false;
+          if (inspectedReceipt) inspectedReceipt = null;
           if (artifactStore.activeArtifact) artifactStore.closeArtifact();
         }
       } else if (e.key === "Escape") {
         if (paletteOpen) paletteOpen = false;
         if (modelsOpen) modelsOpen = false;
         if (settingsOpen) settingsOpen = false;
+        if (modelMenuOpen) modelMenuOpen = false;
+        if (inspectedReceipt) inspectedReceipt = null;
         if (artifactStore.activeArtifact) artifactStore.closeArtifact();
       }
     };
@@ -217,8 +281,16 @@
         if (catRes.ok) {
           const catData = await catRes.json();
           installedCount = catData.installed_count ?? 1;
+          catalogModels = catData.models || [];
+          if (catData.recommended_filename) {
+            const recItem = catalogModels.find((m: any) => m.filename === catData.recommended_filename);
+            if (recItem) {
+              recommendedLabel = `${recItem.name} (${recItem.size_formatted})`;
+            }
+          }
           if (catData.active_filename) {
             activeModelName = catData.active_filename;
+            model = catData.active_filename;
           }
           if (catData.downloads) {
             const dl = Object.values(catData.downloads as Record<string, DownloadInfo>).find(
@@ -245,16 +317,12 @@
   });
 
   function formatModelPill(name: string): string {
-    if (!name) return "1-7B MoE";
+    if (!name) return installedCount === 0 ? "No Engine" : "Gemma 4 E2B";
     const low = name.toLowerCase();
-    if (low.includes("olmoe") || low.includes("1-7b")) return "1-7B MoE";
-    if (low.includes("biomistral") || low.includes("biomed")) return "BioMed 7B";
-    if (low.includes("26b")) return "26B MoE";
-    if (low.includes("12b")) return "12B Advanced";
-    if (low.includes("olmo")) return "OLMo 7B";
-    if (low.includes("7b")) return "Gen 4 7B";
-    if (low.includes("4b")) return "4B Daily";
-    return name;
+    if (low.includes("e2b") || low.includes("2b")) return "Gemma 4 E2B";
+    if (low.includes("e4b") || low.includes("4b")) return "Gemma 4 E4B";
+    if (low.includes("vigyan") || low.includes("7b")) return "Vigyan 7B";
+    return name.replace(".gguf", "");
   }
 </script>
 
@@ -271,7 +339,7 @@
   {/if}
 
   <!-- Minimal Hardware Titlebar: 38px Clean Bar -->
-  <header class="h-[38px] flex items-center justify-between px-4 border-b border-[var(--line)] bg-[var(--surface)] select-none text-xs font-mono" style="grid-column: 1 / -1;">
+  <header class="h-[38px] flex items-center justify-between px-4 border-b border-[var(--line)] bg-[var(--surface)] select-none text-xs font-mono relative z-30" style="grid-column: 1 / -1;">
 
     <!-- Left: Minimal Monospace Brand with Warm Amber Dot -->
     <div class="flex items-center gap-2">
@@ -279,16 +347,65 @@
       <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" title="Air-gapped offline runtime"></span>
     </div>
 
-    <!-- Center: Sleek Single-Pill Active Model Selector -->
-    <div class="flex items-center">
+    <!-- Center: Sleek Single-Pill Active Model Switcher -->
+    <div class="relative flex items-center">
       <button
-        onclick={() => (modelsOpen = !modelsOpen)}
+        onclick={() => (modelMenuOpen = !modelMenuOpen)}
         class="flex items-center gap-1.5 px-3 py-1 rounded-[var(--r)] bg-[var(--surface-card)] hover:bg-[var(--line)] text-[11px] text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] transition-all cursor-pointer font-mono"
-        title="Active computation model — click to switch or download"
+        title="Active computation model — click to switch or open vault"
       >
-        <span>{formatModelPill(activeModelName)}</span>
-        <span class="text-[9px] text-[var(--text-3)]">▾</span>
+        {#if swappingModel}
+          <span class="w-2 h-2 rounded-full border border-[var(--accent)] border-t-transparent animate-spin"></span>
+          <span>Loading {formatModelPill(swappingModel)}…</span>
+        {:else}
+          <span>{formatModelPill(activeModelName)}</span>
+          <span class="text-[9px] text-[var(--text-3)]">▾</span>
+        {/if}
       </button>
+
+      {#if modelMenuOpen}
+        <div
+          role="presentation"
+          onclick={() => (modelMenuOpen = false)}
+          class="fixed inset-0 z-30"
+        ></div>
+        <div class="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 w-64 rounded-[var(--r)] bg-[var(--surface)] border border-[var(--line)] shadow-xl z-40 py-1.5 text-xs font-mono">
+          <div class="px-3 py-1 text-[10px] uppercase tracking-wider text-[var(--text-3)] border-b border-[var(--line-2)] mb-1">
+            4-Bit Sovereign Fleet
+          </div>
+          {#each catalogModels as m (m.filename)}
+            {@const isAct = m.is_active || m.filename === activeModelName}
+            <button
+              type="button"
+              onclick={() => {
+                if (m.is_installed) quickSwapModel(m.filename);
+                else {
+                  modelMenuOpen = false;
+                  modelsOpen = true;
+                }
+              }}
+              class="w-full px-3 py-1.5 text-left flex items-center justify-between hover:bg-[var(--line-2)] transition-colors cursor-pointer"
+            >
+              <span class="truncate {isAct ? 'text-[var(--text)] font-semibold' : 'text-[var(--text-2)]'}">{m.name}</span>
+              <span class="text-[10px] shrink-0 ml-2 {isAct ? 'text-[var(--accent)]' : m.is_installed ? 'text-[var(--ok)]' : 'text-[var(--text-3)]'}">
+                {isAct ? "Active" : m.is_installed ? "Swap" : m.size_formatted}
+              </span>
+            </button>
+          {/each}
+          <div class="mt-1 pt-1 border-t border-[var(--line-2)] px-2">
+            <button
+              type="button"
+              onclick={() => {
+                modelMenuOpen = false;
+                modelsOpen = true;
+              }}
+              class="w-full px-2 py-1.5 rounded text-left text-[11px] text-[var(--accent)] hover:bg-[var(--line-2)] transition-colors cursor-pointer"
+            >
+              Open Model Vault (⌘O) →
+            </button>
+          </div>
+        </div>
+      {/if}
     </div>
 
     <!-- Right: Minimal Theme & Settings -->
@@ -332,31 +449,53 @@
   </div>
 
   <!-- Center: Main Workspace (grid row 2, column 2) -->
-  <main class="min-h-0 min-w-0 overflow-hidden relative w-full h-full flex flex-col" style="grid-column: 2;">
-    {#if activeView === "workbench"}
-      <!-- Sovereign Dialogue Stream -->
-      <div class="h-full w-full overflow-hidden">
-        <Chat
-          {model}
-          {fontSize}
-          {installedCount}
-          {activeDownload}
-          onStartDownload={() => {
-            if (modelsDrawerRef?.downloadFlagship) {
-              modelsDrawerRef.downloadFlagship();
-            }
-          }}
-          onOpenModels={() => (modelsOpen = true)}
-          onPauseDownload={handlePauseDownload}
-          onResumeDownload={handleResumeDownload}
-          onCancelDownload={handleCancelDownload}
+  <main class="min-h-0 min-w-0 overflow-hidden relative w-full h-full flex" style="grid-column: 2;">
+    <div class="flex-1 min-w-0 h-full overflow-hidden flex flex-col">
+      {#if activeView === "workbench"}
+        <!-- Sovereign Dialogue Stream -->
+        <div class="h-full w-full overflow-hidden">
+          <Chat
+            {model}
+            {fontSize}
+            {installedCount}
+            {recommendedLabel}
+            {activeDownload}
+            onStartDownload={() => {
+              if (modelsDrawerRef?.downloadFlagship) {
+                modelsDrawerRef.downloadFlagship();
+              }
+            }}
+            onOpenModels={() => (modelsOpen = true)}
+            onPauseDownload={handlePauseDownload}
+            onResumeDownload={handleResumeDownload}
+            onCancelDownload={handleCancelDownload}
+            onReceiptClick={openReceiptInspector}
+            onOpenCanvas={openCanvasFromMessage}
+          />
+        </div>
+      {:else if activeView === "receipts"}
+        <!-- Persistent Receipts Archive Table View -->
+        <div class="h-full flex-1 min-w-0 overflow-hidden">
+          <ReceiptsArchive onInspectReceipt={openReceiptInspector} />
+        </div>
+      {/if}
+    </div>
+
+    <!-- Unified On-Demand Right Slide-Over: Overleaf Studio or Receipt Inspector -->
+    {#if artifactStore.activeArtifact}
+      <aside class="w-[420px] max-w-[46vw] h-full border-l border-[var(--line)] bg-[var(--surface)] flex-shrink-0 overflow-hidden">
+        <ArtifactStudio
+          artifact={artifactStore.activeArtifact}
+          onClose={() => artifactStore.closeArtifact()}
         />
-      </div>
-    {:else if activeView === "receipts"}
-      <!-- Persistent Receipts Archive Table View -->
-      <div class="h-full flex-1 min-w-0 overflow-hidden">
-        <ReceiptsArchive />
-      </div>
+      </aside>
+    {:else if inspectedReceipt}
+      <aside class="w-[320px] max-w-[40vw] h-full border-l border-[var(--line)] bg-[var(--surface)] flex-shrink-0 overflow-hidden">
+        <ReceiptInspector
+          receipt={inspectedReceipt}
+          onClose={() => (inspectedReceipt = null)}
+        />
+      </aside>
     {/if}
   </main>
 
@@ -376,6 +515,7 @@
       installedCount = cat.installedCount;
       if (cat.activeModelName) activeModelName = cat.activeModelName;
       if (cat.activeFilename) model = cat.activeFilename;
+      if (cat.recommendedLabel) recommendedLabel = cat.recommendedLabel;
     }}
   />
 

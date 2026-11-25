@@ -197,7 +197,7 @@ class TestSwapContextGovernance(unittest.TestCase):
 
     def test_catalog_ram_required_prefers_catalog_entry(self):
         sup = self._make_sup()
-        req = sup._catalog_ram_required("gemma-4-12b-qat-q4-0.gguf", 6.7)
-        self.assertEqual(req, 13.4)
+        req = sup._catalog_ram_required("vigyan-7b-stem-q4_k_m.gguf", 4.17)
+        self.assertEqual(req, 6.5)
         req = sup._catalog_ram_required("some-unknown-model.gguf", 4.0)
         self.assertEqual(req, 6.0)

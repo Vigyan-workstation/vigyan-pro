@@ -26,26 +26,30 @@ from launch_desktop import (
 
 
 def test_models_catalog_integrity():
-    """Verify that models catalog entries contain valid URLs, tags, and reasonable sizes."""
-    assert "gemma:4b" in MODELS_CATALOG
-    assert len(MODELS_CATALOG) >= 1
+    """Verify that the 3-model 4-bit catalog entries contain valid URLs, tags, and reasonable sizes."""
+    assert "gemma:e2b" in MODELS_CATALOG
+    assert "gemma:e4b" in MODELS_CATALOG
+    assert "vigyan:7b" in MODELS_CATALOG
+    assert len(MODELS_CATALOG) >= 3
 
 
 def test_select_cascade_model_routing():
-    """Verify select_cascade_model routes appropriately to 3B, 7B, and 14B engines."""
-    for test_req in ("gemma:4b", "4b", "default", ""):
+    """Verify select_cascade_model routes strictly among Gemma 4 E2B, Gemma 4 E4B, and Vigyan 7B."""
+    for test_req in ("gemma:e4b", "gemma:4b", "4b", "default", ""):
         res = select_cascade_model(test_req, "Solve laplacian eigenfunction")
-        assert res["model"] == "gemma:4b"
+        assert res["model"] == "gemma:e4b"
         assert res["downgraded"] is False
         assert "E4B" in res["reason"]
+
+    # Explicit E2B request
+    res_e2b = select_cascade_model("gemma:e2b", "Fast integral")
+    assert res_e2b["model"] == "gemma:e2b"
+    assert res_e2b["tier"] == 1
 
     # Explicit 7B request
     res_7b = select_cascade_model("vigyan:7b", "Doctoral proof")
     assert res_7b["model"] == "vigyan:7b"
-
-    # Explicit 14B request
-    res_12b = select_cascade_model("gemma:12b", "Frontier reasoning")
-    assert res_12b["model"] == "gemma:12b"
+    assert res_7b["tier"] == 3
 
     for tag, info in MODELS_CATALOG.items():
         assert info["size_bytes"] > 1_000_000_000  # >= 1 GB
@@ -67,11 +71,11 @@ def test_model_download_manager_lifecycle():
     assert "Unknown model" in res["error"]
 
     # Valid tag status initialization
-    initial = mgr.get_status("vigyan:1.5b")
+    initial = mgr.get_status("gemma:e2b")
     assert initial.get("status") in ("idle", "ready")
 
     # Cancel download on idle/ready tag
-    cancelled = mgr.cancel_download("vigyan:1.5b")
+    cancelled = mgr.cancel_download("gemma:e2b")
     assert cancelled is False
 
 
@@ -115,47 +119,32 @@ def test_http_bridge_static_serving_and_catalog():
 
 
 def test_pure_stem_three_models_whitelist():
-    """Verify strictly the 3 authorized sovereign production models in ALLOWED_SOVEREIGN_MODELS."""
-    from launch_desktop import ALLOWED_SOVEREIGN_MODELS as BACKEND_ALLOWED
+    """Verify strictly the 3 authorized 4-bit sovereign production models in ALLOWED_SOVEREIGN_MODELS."""
+    from launch_desktop import ALLOWED_SOVEREIGN_MODELS as BACKEND_ALLOWED, MODELS_CATALOG as BACKEND_CATALOG
     from llama_supervisor import ALLOWED_SOVEREIGN_MODELS as SUPERVISOR_ALLOWED
-    from vigyan_cli import ALLOWED_SOVEREIGN_MODELS as CLI_ALLOWED, MODEL_ALIASES, cmd_pull
 
     expected_models = {
-        "olmoe-1b-7b-0924-instruct-q4_k_m.gguf",
-        "vigyan-4th-gen-7b-IQ3_M.gguf",
-        "vigyan-gen4-7b-q4_k_m.gguf",
-        "vigyan-7b-quad-master-q4_k_m.gguf",
-        "gemma-4-e4b-qat-q4-0.gguf",
-        "gemma-4-12b-qat-q4-0.gguf",
-        "BioMistral-7B.Q4_K_M.gguf",
-        "olmo-2-1124-7b-q4_k_m.gguf",
-        "gemma-4-26B_q4_0-it.gguf",
+        "gemma-4-E2B_q4_0-it.gguf",
+        "gemma-4-E4B_q4_0-it.gguf",
+        "vigyan-7b-stem-q4_k_m.gguf",
     }
 
     assert BACKEND_ALLOWED == expected_models
     assert SUPERVISOR_ALLOWED == expected_models
-    assert CLI_ALLOWED == expected_models
 
-    # Verify canonical aliases
-    assert MODEL_ALIASES["4b"] == "gemma-4-e4b-qat-q4-0.gguf"
-    assert MODEL_ALIASES["7b"] == "vigyan-gen4-7b-q4_k_m.gguf"
-    assert MODEL_ALIASES["12b"] == "gemma-4-12b-qat-q4-0.gguf"
-
-    # Verify unauthorized model pull rejection
-    assert cmd_pull("unauthorized_model_xyz.gguf") is False
+    assert BACKEND_CATALOG["gemma:e2b"]["dest_filename"] == "gemma-4-E2B_q4_0-it.gguf"
+    assert BACKEND_CATALOG["gemma:e4b"]["dest_filename"] == "gemma-4-E4B_q4_0-it.gguf"
+    assert BACKEND_CATALOG["vigyan:7b"]["dest_filename"] == "vigyan-7b-stem-q4_k_m.gguf"
 
 
 def test_hf_token_discovery():
     """Verify Hugging Face authentication token discovery from environment and config."""
     from launch_desktop import get_hf_auth_token
-    from vigyan_cli import get_hf_auth_token as cli_get_token
 
-    # Test with HF_TOKEN set
     old_env = os.environ.get("HF_TOKEN")
     try:
         os.environ["HF_TOKEN"] = "hf_test_secret_token_12345"
         assert get_hf_auth_token() == "hf_test_secret_token_12345"
-        assert cli_get_token() == "hf_test_secret_token_12345"
     finally:
         if old_env is not None:
             os.environ["HF_TOKEN"] = old_env
@@ -164,21 +153,22 @@ def test_hf_token_discovery():
 
 
 def test_pure_stem_model_routing():
-    """Verify select_cascade_model routes to 3B, 7B, or 14B based on requirements."""
-    # When 14B requested
-    res_12b = select_cascade_model("gemma:12b", "Solve quantum field equation")
-    assert res_12b["model"] == "gemma:12b"
-    assert res_12b["tier"] == 3
+    """Verify select_cascade_model routes among Gemma 4 E2B, Gemma 4 E4B, and Vigyan 7B."""
+    res_e2b = select_cascade_model("gemma:e2b", "Solve fast integral")
+    assert res_e2b["model"] == "gemma:e2b"
+    assert res_e2b["tier"] == 1
 
-    # When 7B requested
     res_7b = select_cascade_model("vigyan:7b", "Prove topological theorem")
     assert res_7b["model"] == "vigyan:7b"
-    assert res_7b["tier"] == 2
+    assert res_7b["tier"] == 3
 
-    # Default query routes to 3B Daily
     res_default = select_cascade_model("auto", "Calculate integral")
-    assert res_default["model"] == "gemma:4b"
-    assert res_default["tier"] == 1
+    assert res_default["model"] == "gemma:e4b"
+    assert res_default["tier"] == 2
+
+    res_vision = select_cascade_model("", "Read circuit", has_image=True)
+    assert res_vision["model"] == "gemma:e4b"
+    assert res_vision["tier"] == 2
 
 
 def test_compress_conversation_history_multimodal_safe():
@@ -382,6 +372,60 @@ def test_receipt_verify_prefers_real_disk_file_and_fallback_search():
     finally:
         if os.path.isfile(custom_path):
             os.unlink(custom_path)
+
+
+def test_ingest_file_base64_and_open_file_confinement():
+    """Verify /api/ingest/file decodes base64 cleanly (no NameError) and /api/system/open-file blocks traversal."""
+    import base64
+    from bridge_server import start_neuro_symbolic_bridge_server, _SESSION_TOKEN
+
+    port = start_neuro_symbolic_bridge_server(port=9188)
+    assert port is not None
+
+    # 1. Valid content payload via /api/ingest/file
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/ingest/file",
+        data=json.dumps({"filename": "spec.txt", "content": "V_out = 1.25V at 200mA"}).encode("utf-8"),
+        headers={"X-Vigyan-Token": _SESSION_TOKEN, "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=3.0) as resp:
+        assert resp.status == 200
+
+    # 2. Invalid base64 PDF payload must fail cleanly with HTTP 400 (no NameError)
+    bad_req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/ingest/file",
+        data=json.dumps({"filename": "bad.pdf", "pdf_base64": "%%%not-base64%%%"}).encode("utf-8"),
+        headers={"X-Vigyan-Token": _SESSION_TOKEN, "Content-Type": "application/json"},
+    )
+    try:
+        urllib.request.urlopen(bad_req, timeout=3.0)
+        assert False, "Expected 400 for invalid base64"
+    except urllib.error.HTTPError as e:
+        assert e.code == 400
+
+    # 3. Valid base64 PNG decode reaches image extractor without NameError
+    png_1x1_b64 = base64.b64encode(
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+    ).decode("ascii")
+    img_req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/ingest/file",
+        data=json.dumps({"filename": "scan.png", "image_base64": png_1x1_b64}).encode("utf-8"),
+        headers={"X-Vigyan-Token": _SESSION_TOKEN, "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(img_req, timeout=3.0) as resp:
+        assert resp.status == 200
+
+    # 3. /api/system/open-file must block paths outside safe export directories
+    open_req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/system/open-file",
+        data=json.dumps({"path": "/etc/passwd"}).encode("utf-8"),
+        headers={"X-Vigyan-Token": _SESSION_TOKEN, "Content-Type": "application/json"},
+    )
+    try:
+        urllib.request.urlopen(open_req, timeout=3.0)
+        assert False, "Expected 403 for arbitrary system path"
+    except urllib.error.HTTPError as e:
+        assert e.code == 403
 
 
 

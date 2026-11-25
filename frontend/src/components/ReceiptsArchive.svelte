@@ -28,6 +28,71 @@
   let loading = $state(true);
   let searchQuery = $state("");
   let receiptsDir = $state("~/.vigyan/receipts");
+  let dragActive = $state(false);
+  let verifyInputRef = $state<HTMLInputElement | null>(null);
+  let verifyResult = $state<{
+    filename: string;
+    valid: boolean;
+    status: string;
+    reason: string;
+    auditSteps: string[];
+    meta: ReceiptMeta;
+  } | null>(null);
+  let verifyError = $state<string | null>(null);
+
+  async function verifyReceiptFile(file: File) {
+    verifyError = null;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const host = getAgentHost();
+      const token = getVigyanToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["X-Vigyan-Token"] = token;
+      const res = await fetch(`${host}/api/receipt/verify`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ receipt: parsed }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        verifyError = data.error || `Verification failed (${res.status})`;
+        return;
+      }
+      const details = data.details || {};
+      const checks = parsed.checks || {};
+      const sym = parsed.sympy || {};
+      const status = data.valid
+        ? "verified"
+        : checks.sympy === "unable_to_check"
+          ? "unable_to_check"
+          : "unverified";
+      verifyResult = {
+        filename: file.name,
+        valid: Boolean(data.valid),
+        status,
+        reason: data.reason || (data.valid ? "Verified offline by SymPy AST." : "Verification failed"),
+        auditSteps: details.audit_steps || [],
+        meta: {
+          hash: String(parsed.id || file.name).slice(0, 16),
+          status: status as ReceiptStatus,
+          expression: sym.expression || parsed.expression || parsed.question || "",
+          exactAnalytical: sym.exact_result || parsed.result || "",
+          residual: checks.sympy_residual || "0.000e+00",
+          timestamp: parsed.created_at || new Date().toISOString(),
+        },
+      };
+    } catch (err: any) {
+      verifyError = err?.message || "Invalid receipt JSON file.";
+    }
+  }
+
+  function handleDrop(e: DragEvent) {
+    e.preventDefault();
+    dragActive = false;
+    const file = e.dataTransfer?.files?.[0];
+    if (file) verifyReceiptFile(file);
+  }
 
   async function loadReceipts() {
     loading = true;
@@ -95,7 +160,29 @@
   }
 </script>
 
-<div class="h-full w-full flex flex-col bg-[var(--bg)] text-[var(--text)] overflow-hidden font-sans select-text">
+<div
+  role="region"
+  aria-label="Receipts Archive"
+  ondragover={(e) => {
+    e.preventDefault();
+    dragActive = true;
+  }}
+  ondragleave={() => (dragActive = false)}
+  ondrop={handleDrop}
+  class="h-full w-full flex flex-col bg-[var(--bg)] text-[var(--text)] overflow-hidden font-sans select-text relative {dragActive ? 'ring-2 ring-inset ring-[var(--accent)]' : ''}"
+>
+  <input
+    bind:this={verifyInputRef}
+    type="file"
+    accept=".json,.rcpt.json,.receipt.json"
+    class="hidden"
+    onchange={(e) => {
+      const f = (e.currentTarget as HTMLInputElement).files?.[0];
+      if (f) verifyReceiptFile(f);
+      (e.currentTarget as HTMLInputElement).value = "";
+    }}
+  />
+
   <!-- Top Header Bar -->
   <div class="flex items-center justify-between px-6 py-4 border-b border-[var(--line)] bg-[var(--surface)] select-none">
     <div class="flex flex-col gap-0.5">
@@ -106,7 +193,7 @@
         </span>
       </div>
       <p class="text-[11px] font-mono text-[var(--text-3)]">
-        Every verified answer, stored on disk · <span class="text-[var(--text-2)]">{receiptsDir}</span>
+        Every verified answer, stored on disk · Drop a <span class="text-[var(--text-2)]">.rcpt.json</span> to verify offline
       </p>
     </div>
 
@@ -130,6 +217,14 @@
       </div>
 
       <button
+        onclick={() => verifyInputRef?.click()}
+        class="flex items-center gap-1.5 px-3 py-1 rounded-[var(--r)] text-xs font-mono text-[var(--text-2)] hover:text-[var(--text)] bg-white/[0.04] hover:bg-white/[0.08] border border-[var(--line)] transition-colors cursor-pointer"
+        title="Verify external .rcpt.json file offline"
+      >
+        <span>✓ Verify File</span>
+      </button>
+
+      <button
         onclick={loadReceipts}
         class="flex items-center gap-1.5 px-3 py-1 rounded-[var(--r)] text-xs font-mono text-[var(--text-2)] hover:text-[var(--text)] bg-white/[0.04] hover:bg-white/[0.08] border border-[var(--line)] transition-colors cursor-pointer"
         title="Reload receipts from disk"
@@ -138,6 +233,33 @@
       </button>
     </div>
   </div>
+
+  {#if verifyError}
+    <div class="mx-6 mt-3 px-4 py-2.5 rounded-[var(--r)] bg-rose-500/10 border border-rose-500/30 text-xs font-mono text-rose-400 flex items-center justify-between">
+      <span>Verification error: {verifyError}</span>
+      <button onclick={() => (verifyError = null)} class="text-rose-300 hover:text-white cursor-pointer">✕</button>
+    </div>
+  {/if}
+
+  {#if verifyResult}
+    <div class="mx-6 mt-3 px-4 py-3 rounded-[var(--r)] border text-xs font-mono flex items-center justify-between gap-3 {verifyResult.valid ? 'bg-[var(--ok)]/10 border-[var(--ok)]/30 text-[var(--ok)]' : 'bg-amber-500/10 border-amber-500/30 text-amber-400'}">
+      <div class="min-w-0">
+        <div class="font-semibold truncate">
+          {verifyResult.valid ? "✓ Offline Audit Passed" : "⚠ Verification Check"} · {verifyResult.filename}
+        </div>
+        <div class="text-[11px] opacity-85 truncate">{verifyResult.reason}</div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          onclick={() => verifyResult && onInspectReceipt(verifyResult.meta)}
+          class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-[var(--text)] cursor-pointer"
+        >
+          Inspect
+        </button>
+        <button onclick={() => (verifyResult = null)} class="px-1.5 opacity-75 hover:opacity-100 cursor-pointer">✕</button>
+      </div>
+    </div>
+  {/if}
 
   <!-- Table View Container -->
   <div class="flex-1 overflow-y-auto px-6 py-4" style="scrollbar-width: thin;">

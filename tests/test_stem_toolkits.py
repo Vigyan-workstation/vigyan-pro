@@ -158,6 +158,13 @@ class TestSTEMToolkits(unittest.TestCase):
         self.assertIn("c", params)
         self.assertEqual(params["c"], "0.5 kg/s")
 
+    def test_pint_dimensional_consistency(self):
+        res = launch_desktop.enrich_stem_query(
+            "Derive series RLC natural response for R = 20 Ohm, L = 10 mH, C = 100 uF"
+        )
+        self.assertIn("units_check", res)
+        self.assertIn("passed", res["units_check"].lower())
+
 
 if __name__ == "__main__":
     unittest.main()

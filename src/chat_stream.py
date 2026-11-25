@@ -13,71 +13,47 @@ logger = logging.getLogger("vigyan.desktop")
 
 
 def select_cascade_model(requested_model: str, query: str = "", has_image: bool = False) -> Dict[str, Any]:
-    """Sovereign Vigyan AI pure STEM execution router (v6.0.0).
+    """Sovereign Vigyan AI pure STEM execution router (v6.0.0 — 3-Model 4-bit Fleet).
     Routes between:
-    - OLMoE 1-7B: Ultra-fast sparse compute (80+ tok/s)
-    - 4B Daily: Gemma 4 E4B dense (Fast STEM & Symbolic Calculus)
-    - 7B Production: Vigyan Gen 4 Flagship (Doctoral Proofs & Physical Science)
-    - 12B Advanced: Gemma 4 12B dense (Deep Reasoning)
-    - BioMed 7B: BioMistral Clinical
-    - OLMo 2 7B: Open Science
-    - 26B Frontier: Gemma 4 MoE (256k context)
+    - gemma:e2b (Gemma 4 E2B 4-bit): Ultra-fast low-RAM STEM & symbolic CAS
+    - gemma:e4b (Gemma 4 E4B 4-bit): Daily engineering & multimodal STEM
+    - vigyan:7b (Vigyan 7B STEM 4-bit): Doctoral proofs & physical engineering
     """
     req = (requested_model or "").strip().lower()
 
-    if any(k in req for k in ("26b", "moe-26b")):
-        return {
-            "tier": 4,
-            "model": "gemma:26b",
-            "downgraded": False,
-            "reason": "Gemma 4 26B-A4B Frontier MoE (256k Context & Full Textbooks)"
-        }
-
-    if any(k in req for k in ("12b", "advanced")):
+    if any(k in req for k in ("7b", "vigyan")):
         return {
             "tier": 3,
-            "model": "gemma:12b",
+            "model": "vigyan:7b",
+            "filename": "vigyan-7b-stem-q4_k_m.gguf",
             "downgraded": False,
-            "reason": "Gemma 4 12B Advanced Engine (Deep Chain-of-Thought & Frontier Reasoning)"
+            "reason": "Vigyan Gen 4 STEM (7B 4-bit) — Doctoral Proofs & Physical Engineering"
         }
 
-    if any(k in req for k in ("biomistral", "biomed")):
-        return {
-            "tier": 2,
-            "model": "biomistral:7b",
-            "downgraded": False,
-            "reason": "BioMistral Medical & Clinical Reasoning Engine (7B)"
-        }
-
-    if any(k in req for k in ("olmo:7b", "olmo2:7b", "olmo-2")):
-        return {
-            "tier": 2,
-            "model": "olmo:7b",
-            "downgraded": False,
-            "reason": "OLMo 2 Transparent Open Science Engine (7B)"
-        }
-
-    if any(k in req for k in ("olmoe", "1-7b")):
+    if any(k in req for k in ("e2b", "2b")):
         return {
             "tier": 1,
-            "model": "olmoe:1-7b",
+            "model": "gemma:e2b",
+            "filename": "gemma-4-E2B_q4_0-it.gguf",
             "downgraded": False,
-            "reason": "OLMoE Ultra Speed MoE Engine (1B Active Compute, 80+ tok/s)"
+            "reason": "Gemma 4 E2B (4-bit) — Ultra-Fast Low-RAM STEM & Symbolic CAS"
         }
 
-    if any(k in req for k in ("7b", "production", "vigyan")):
+    if has_image or any(k in req for k in ("e4b", "4b", "gemma4")):
         return {
             "tier": 2,
-            "model": "vigyan:7b",
+            "model": "gemma:e4b",
+            "filename": "gemma-4-E4B_q4_0-it.gguf",
             "downgraded": False,
-            "reason": "Vigyan-7B Quad-Master Production Engine (Advanced Derivations & Engineering)"
+            "reason": "Gemma 4 E4B (4-bit) — Daily Engineering & Multimodal STEM"
         }
 
     return {
-        "tier": 1,
-        "model": "gemma:4b",
+        "tier": 2,
+        "model": "gemma:e4b",
+        "filename": "gemma-4-E4B_q4_0-it.gguf",
         "downgraded": False,
-        "reason": "Gemma 4 E4B Daily Engine (Fast STEM & Symbolic Calculus)"
+        "reason": "Gemma 4 E4B (4-bit) — Daily Engineering & Symbolic Calculus"
     }
 def _extract_text_content(content: Any) -> str:
     """Extract string text from string or multimodal list content."""

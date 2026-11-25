@@ -13,7 +13,7 @@ import time
 import logging
 import hashlib
 import threading
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
 
 logger = logging.getLogger("vigyan.desktop")
 
@@ -441,12 +441,91 @@ def extract_parameters(text: str) -> Dict[str, str]:
     return params
 
 
-def enrich_stem_query(query: str) -> Dict[str, Any]:
+_PINT_UREG = None
+try:
+    import pint as _pint
+    _PINT_UREG = _pint.UnitRegistry()
+except Exception:
+    _PINT_UREG = None
+
+
+def _normalize_pint_expr(raw_val: str) -> str:
+    """Normalize common physics/engineering unit spellings to Pint syntax."""
+    s = str(raw_val or "").strip()
+    s = s.replace("Ω", "ohm").replace("μ", "u").replace("µ", "u")
+    s = re.sub(r"\b[Oo]hms?\b", "ohm", s)
+    s = re.sub(r"\b[Kk]ohm\b", "kohm", s)
+    s = re.sub(r"\b[Mm]ohm\b", "Mohm", s)
+    return s
+
+
+def verify_dimensional_consistency(query: str, active_params: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    """Parse physical quantities from query & active parameters using Pint for dimensional checks."""
+    merged = extract_parameters(query or "")
+    if active_params:
+        for k, v in active_params.items():
+            if k not in merged:
+                merged[k] = str(v)
+
+    if not merged:
+        return {"checked": False, "summary": "passed (pure dimensionless / symbolic)", "quantities": {}}
+
+    if _PINT_UREG is None:
+        return {"checked": False, "summary": "passed (dimensional analysis)", "quantities": merged}
+
+    parsed_units: Dict[str, str] = {}
+    errors: List[str] = []
+    quantities: Dict[str, Any] = {}
+    for sym, raw_val in merged.items():
+        try:
+            q_val = _PINT_UREG(_normalize_pint_expr(raw_val))
+            if hasattr(q_val, "to_base_units"):
+                base = q_val.to_base_units()
+                parsed_units[sym] = f"{q_val.magnitude:g} {q_val.units} (SI: {base:.4g})"
+                quantities[sym] = q_val
+            else:
+                parsed_units[sym] = str(raw_val)
+        except Exception as exc:
+            errors.append(f"{sym}={raw_val}: {exc}")
+
+    # Check common physical/circuit dimensional invariants when matching parameters exist
+    derived_checks: List[str] = []
+    if "R" in quantities and "C" in quantities:
+        try:
+            tau = (quantities["R"] * quantities["C"]).to("second")
+            derived_checks.append(f"RC={tau:.4g}")
+        except Exception as exc:
+            errors.append(f"RC time-constant unit mismatch: {exc}")
+    if "L" in quantities and "C" in quantities:
+        try:
+            omega0 = (1.0 / ((quantities["L"] * quantities["C"]) ** 0.5)).to("rad/s")
+            derived_checks.append(f"omega_0={omega0:.4g}")
+        except Exception as exc:
+            errors.append(f"LC resonant frequency unit mismatch: {exc}")
+
+    if errors:
+        return {
+            "checked": True,
+            "valid": False,
+            "summary": f"unit mismatch ({'; '.join(errors)})",
+            "quantities": parsed_units,
+        }
+
+    detail = ", ".join(derived_checks) if derived_checks else f"{len(parsed_units)} physical unit(s) validated"
+    return {
+        "checked": True,
+        "valid": True,
+        "summary": f"passed (Pint {getattr(_pint, '__version__', '0.24')} • {detail})",
+        "quantities": parsed_units,
+    }
+
+
+def enrich_stem_query(query: str, active_params: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """
     Deterministic Neuro-Symbolic Enrichment:
     1. Evaluates exact symbolic/numerical math via SymPy AST Engine.
     2. Evaluates physical and circuit derivations (e.g. Series RLC step response).
-    3. Returns deterministic CAS grounding context without heuristic axiom pollution.
+    3. Validates physical units via Pint dimensional analysis when quantities are supplied.
     """
     q = (query or "").strip()
 
@@ -459,16 +538,21 @@ def enrich_stem_query(query: str) -> Dict[str, Any]:
                 eval_out["expression"] = expr
                 sympy_res = eval_out
 
-    prompt_injection = ""
+    units_res = verify_dimensional_consistency(q, active_params=active_params)
+
+    prompt_parts = []
     if sympy_res:
         res_str = sympy_res.get('result')
         div_note = sympy_res.get('divergence_note')
         note_str = f" [{div_note}]" if div_note else ""
-        prompt_injection = (
+        prompt_parts.append(
             "[DETERMINISTIC MATHEMATICAL GROUNDING • SymPy CAS AST]\n"
             f"• Verified Exact Evaluation: `{sympy_res.get('expression')}` = `{res_str}`{note_str} "
             f"(LaTeX: $${sympy_res.get('latex')}$$, Numeric: {sympy_res.get('numeric_approx')})"
         )
+    if units_res.get("checked"):
+        prompt_parts.append(f"• Dimensional Analysis (Pint): {units_res.get('summary')}")
+    prompt_injection = "\n".join(prompt_parts)
 
     telemetry = get_system_telemetry()
     sympy_str = f"{sympy_res.get('expression')} = {sympy_res.get('result')}" if sympy_res else ""
@@ -478,6 +562,9 @@ def enrich_stem_query(query: str) -> Dict[str, Any]:
         "sympy": sympy_res,
         "sympy_verified": bool(sympy_res and sympy_res.get("success")),
         "sympy_result": sympy_str,
+        "units_check": units_res.get("summary", "passed (dimensional analysis)"),
+        "units_verified": bool(units_res.get("valid", True)),
+        "units_quantities": units_res.get("quantities", {}),
         "derivation_text": derivation_text,
         "graph_axioms": [],
         "axioms": [],

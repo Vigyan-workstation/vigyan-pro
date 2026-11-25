@@ -26,20 +26,139 @@
     !!tool.plot
   );
 
+  const MATH_FUNCS: Record<string, (v: number) => number> = {
+    sin: Math.sin,
+    cos: Math.cos,
+    tan: Math.tan,
+    asin: Math.asin,
+    acos: Math.acos,
+    atan: Math.atan,
+    sinh: Math.sinh,
+    cosh: Math.cosh,
+    tanh: Math.tanh,
+    sqrt: Math.sqrt,
+    abs: Math.abs,
+    exp: Math.exp,
+    log: Math.log,
+    ln: Math.log,
+    log10: Math.log10,
+    floor: Math.floor,
+    ceil: Math.ceil,
+  };
+
+  function safeEvalMath(expr: string, xVal: number): number {
+    let pos = 0;
+    const src = expr.trim();
+
+    function skipWs() {
+      while (pos < src.length && /\s/.test(src[pos])) pos++;
+    }
+
+    function parseExpr(): number {
+      let left = parseTerm();
+      while (true) {
+        skipWs();
+        if (src[pos] === "+") {
+          pos++;
+          left += parseTerm();
+        } else if (src[pos] === "-") {
+          pos++;
+          left -= parseTerm();
+        } else {
+          break;
+        }
+      }
+      return left;
+    }
+
+    function parseTerm(): number {
+      let left = parsePower();
+      while (true) {
+        skipWs();
+        if (src[pos] === "*" && src[pos + 1] !== "*") {
+          pos++;
+          left *= parsePower();
+        } else if (src[pos] === "/") {
+          pos++;
+          left /= parsePower();
+        } else {
+          break;
+        }
+      }
+      return left;
+    }
+
+    function parsePower(): number {
+      const base = parseUnary();
+      skipWs();
+      if (src[pos] === "^") {
+        pos++;
+        return Math.pow(base, parsePower());
+      }
+      if (src.slice(pos, pos + 2) === "**") {
+        pos += 2;
+        return Math.pow(base, parsePower());
+      }
+      return base;
+    }
+
+    function parseUnary(): number {
+      skipWs();
+      if (src[pos] === "+") {
+        pos++;
+        return parseUnary();
+      }
+      if (src[pos] === "-") {
+        pos++;
+        return -parseUnary();
+      }
+      return parsePrimary();
+    }
+
+    function parsePrimary(): number {
+      skipWs();
+      if (pos >= src.length) return NaN;
+      if (src[pos] === "(") {
+        pos++;
+        const val = parseExpr();
+        skipWs();
+        if (src[pos] === ")") pos++;
+        return val;
+      }
+      const numMatch = src.slice(pos).match(/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/);
+      if (numMatch) {
+        pos += numMatch[0].length;
+        return Number(numMatch[0]);
+      }
+      const idMatch = src.slice(pos).match(/^[A-Za-z_][A-Za-z0-9_]*/);
+      if (idMatch) {
+        const name = idMatch[0].toLowerCase();
+        pos += idMatch[0].length;
+        skipWs();
+        if (src[pos] === "(" && MATH_FUNCS[name]) {
+          pos++;
+          const arg = parseExpr();
+          skipWs();
+          if (src[pos] === ")") pos++;
+          return MATH_FUNCS[name](arg);
+        }
+        if (name === "x") return xVal;
+        if (name === "pi") return Math.PI;
+        if (name === "e") return Math.E;
+      }
+      return NaN;
+    }
+
+    const result = parseExpr();
+    skipWs();
+    if (pos !== src.length) return NaN;
+    return result;
+  }
+
   function evaluateFormula(expr: string, x: number): number {
     try {
-      const clean = expr
-        .replace(/\^/g, "**")
-        .replace(/sin/g, "Math.sin")
-        .replace(/cos/g, "Math.cos")
-        .replace(/tan/g, "Math.tan")
-        .replace(/sqrt/g, "Math.sqrt")
-        .replace(/exp/g, "Math.exp")
-        .replace(/log/g, "Math.log")
-        .replace(/pi/g, "Math.PI");
-      const fn = new Function("x", `return ${clean};`);
-      const val = fn(x);
-      return isFinite(val) ? val : 0;
+      const val = safeEvalMath(expr, x);
+      return Number.isFinite(val) ? val : 0;
     } catch {
       return 0;
     }

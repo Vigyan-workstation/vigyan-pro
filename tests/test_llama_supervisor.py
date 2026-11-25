@@ -38,8 +38,22 @@ class TestLlamaServerSupervisor(unittest.TestCase):
 
     def test_discovery_helpers(self):
         bin_path = find_llama_server_binary()
-        self.assertIsNotNone(bin_path)
-        self.assertTrue(os.path.exists(bin_path))
+        if bin_path is None:
+            # Hermetic offline fallback: verify discovery with temporary executable fixture
+            with tempfile.NamedTemporaryFile(prefix="llama-server-", delete=True) as tmp_bin:
+                os.chmod(tmp_bin.name, 0o755)
+                old_env = os.environ.get("LLAMA_SERVER_BIN")
+                try:
+                    os.environ["LLAMA_SERVER_BIN"] = tmp_bin.name
+                    discovered_bin = find_llama_server_binary()
+                    self.assertEqual(discovered_bin, tmp_bin.name)
+                finally:
+                    if old_env is not None:
+                        os.environ["LLAMA_SERVER_BIN"] = old_env
+                    else:
+                        os.environ.pop("LLAMA_SERVER_BIN", None)
+        else:
+            self.assertTrue(os.path.exists(bin_path))
 
         model_path = find_model_path()
         if model_path is None:
@@ -339,6 +353,25 @@ class TestLlamaServerSupervisor(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
+
+    def test_gemma4_uses_native_jinja_and_detects_gpu_backend(self):
+        from unittest.mock import patch
+        from llama_supervisor import detect_hardware_profile
+
+        hw = detect_hardware_profile()
+        self.assertIn("gpu_backend", hw)
+        self.assertIn(hw["gpu_backend"], ("metal", "cuda", "vulkan", "cpu"))
+
+        with patch("llama_supervisor.get_available_memory_gb", return_value=8.0):
+            sup = self._track(
+                LlamaServerSupervisor(
+                    model_path="/fake/models/gemma-4-E2B_q4_0-it.gguf",
+                    server_bin="/fake/bin/llama-server",
+                )
+            )
+            cmd = sup.build_command()
+            self.assertNotIn("--no-jinja", cmd)
+            self.assertNotIn("--chat-template", cmd)
 
 
 if __name__ == "__main__":

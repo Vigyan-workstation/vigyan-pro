@@ -76,7 +76,7 @@ if sys.platform.startswith("linux"):
         os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 
 
-from llama_supervisor import LlamaServerSupervisor
+from llama_supervisor import LlamaServerSupervisor, find_available_port
 
 # ==============================================================================
 # 5. SPLIT-MODULE IMPORTS (v5.0.8 refactor: engine, hardware, models, bridge)
@@ -164,7 +164,7 @@ except ImportError:
 
 _init_cfg = load_user_config()
 LLAMA_SUPERVISOR = LlamaServerSupervisor(
-    port=8086,
+    port=find_available_port(8086),
     threads=_init_cfg.get("cpu_threads"),
     ctx_size=_init_cfg.get("context_window")
 )
@@ -223,9 +223,17 @@ def ensure_llama_server() -> None:
         print(f"[WARN] could not start llama-server: {exc}", file=sys.stderr)
 
 
+_watch_lock = threading.Lock()
+
 def _watch_llama_server() -> bool:
-    """GLib timer callback: restart a crashed llama-server child. True keeps the timer."""
-    LLAMA_SUPERVISOR.check()
+    """GLib timer callback: run llama-server watchdog off the GTK UI thread."""
+    if _watch_lock.acquire(blocking=False):
+        def _run_check():
+            try:
+                LLAMA_SUPERVISOR.check()
+            finally:
+                _watch_lock.release()
+        threading.Thread(target=_run_check, daemon=True).start()
     return True
 
 
@@ -572,7 +580,7 @@ def main():
         time.sleep(2.0)  # Wait for UI window to finish layout
         try:
             pw_req = urllib.request.Request(
-                "http://127.0.0.1:8086/health",
+                f"http://{LLAMA_SUPERVISOR.host}:{LLAMA_SUPERVISOR.port}/health",
                 headers={"Content-Type": "application/json"}
             )
             with urllib.request.urlopen(pw_req, timeout=5.0) as pw_resp:

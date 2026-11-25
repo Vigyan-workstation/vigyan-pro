@@ -149,7 +149,7 @@ class TestDerivationReceipt(unittest.TestCase):
             latex_result="9.0",
             numeric_approx=9.0,
             op="eval",
-            planner_model="olmoe:1-7b",
+            planner_model="gemma:e2b",
         )
         ok, msg, audit = dr.verify_derivation_receipt(r)
         self.assertTrue(ok, f"Verification failed on unit-annotated receipt: {msg}")
@@ -164,12 +164,26 @@ class TestDerivationReceipt(unittest.TestCase):
             latex_result="3.14159292",
             numeric_approx=3.14159292,
             op="eval",
-            planner_model="olmoe:1-7b",
+            planner_model="gemma:e2b",
         )
         ok, msg, audit = dr.verify_derivation_receipt(r)
         self.assertTrue(ok, f"Verification failed on float residual: {msg}")
         self.assertTrue(audit["audit_steps"][0]["is_equivalent"])
         self.assertLess(float(audit["audit_steps"][0]["diff_residual"]), 1e-6)
+
+    def test_verify_rejects_malicious_ast_expression(self):
+        self.assertFalse(dr._is_safe_receipt_ast("__import__('os').system('echo pwned')"))
+
+        malicious = dr.generate_derivation_receipt(
+            question="x",
+            expression="__import__('os').system('echo pwned')",
+            exact_result="0",
+            latex_result="0",
+            status="verified",
+        )
+        ok, msg, _ = dr.verify_derivation_receipt(malicious)
+        self.assertFalse(ok)
+        self.assertTrue("error" in msg.lower() or "disallowed" in msg.lower() or "rejected" in msg.lower())
 
 
 if __name__ == "__main__":

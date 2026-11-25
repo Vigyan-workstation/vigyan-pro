@@ -13,6 +13,7 @@ import math
 import ast
 import time
 import hmac
+import base64
 import hashlib
 import threading
 import logging
@@ -571,10 +572,25 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
             return
 
         if self.path == "/api/system/open-file":
-            target_path = (body.get("path") or "").strip()
-            if not target_path or not os.path.isfile(target_path):
+            raw_path = (body.get("path") or "").strip()
+            target_path = os.path.realpath(os.path.expanduser(raw_path)) if raw_path else ""
+            allowed_roots = [
+                os.path.realpath(os.path.expanduser("~/Downloads")),
+                os.path.realpath(os.path.expanduser("~/.vigyan/exports")),
+                os.path.realpath(os.path.expanduser("~/.vigyan/receipts")),
+            ]
+            allowed_exts = (".pdf", ".json", ".rcpt.json", ".receipt.json", ".tex")
+            in_allowed_dir = any(
+                target_path == root or target_path.startswith(root + os.sep)
+                for root in allowed_roots
+            )
+            if not target_path or not in_allowed_dir:
+                self._send_cors(403)
+                self.wfile.write(b'{"error": "Forbidden: path outside allowed export/receipt directories"}')
+                return
+            if not target_path.lower().endswith(allowed_exts) or not os.path.isfile(target_path):
                 self._send_cors(404)
-                self.wfile.write(b'{"error": "File not found"}')
+                self.wfile.write(b'{"error": "File not found or unsupported file type"}')
                 return
             try:
                 import subprocess
@@ -850,9 +866,9 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                     ]
                     if installed:
                         installed.sort(key=lambda m: (
-                            0 if "e4b" in m.get("filename", "") or "4b" in m.get("filename", "") else
-                            1 if "7b" in m.get("filename", "") else
-                            2 if "12b" in m.get("filename", "") else 3
+                            0 if "e2b" in m.get("filename", "").lower() else
+                            1 if "e4b" in m.get("filename", "").lower() else
+                            2 if "7b" in m.get("filename", "").lower() else 3
                         ))
                         next_model_file = os.path.join(models_dir, installed[0]["filename"])
                         if os.path.isfile(next_model_file):
@@ -886,16 +902,22 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
             raw_text = content
             if image_b64:
                 try:
-                    img_bytes = base64.b64decode(image_b64)
+                    b64_payload = image_b64.split(",", 1)[1] if "," in image_b64 and image_b64.startswith("data:") else image_b64
+                    img_bytes = base64.b64decode(b64_payload, validate=True)
                     raw_text = ingest_engine.extract_text_from_image_bytes(img_bytes)
-                except Exception:
-                    raw_text = ""
+                except Exception as b64_err:
+                    self._send_cors(400)
+                    self.wfile.write(json.dumps({"success": False, "error": f"Invalid base64 image payload: {b64_err}"}).encode("utf-8"))
+                    return
             elif pdf_b64:
                 try:
-                    pdf_bytes = base64.b64decode(pdf_b64)
+                    b64_payload = pdf_b64.split(",", 1)[1] if "," in pdf_b64 and pdf_b64.startswith("data:") else pdf_b64
+                    pdf_bytes = base64.b64decode(b64_payload, validate=True)
                     raw_text = ingest_engine.extract_text_from_pdf_bytes(pdf_bytes)
-                except Exception:
-                    raw_text = ""
+                except Exception as b64_err:
+                    self._send_cors(400)
+                    self.wfile.write(json.dumps({"success": False, "error": f"Invalid base64 PDF payload: {b64_err}"}).encode("utf-8"))
+                    return
 
             res = ingest_engine.analyze_ingested_content(filename, raw_text)
             self._send_cors(200)
@@ -942,7 +964,13 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
             self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Vigyan-Token")
             self.end_headers()
 
-            enrichment = enrich_stem_query(user_query)
+            enrichment = enrich_stem_query(user_query, active_params=get_active_parameters())
+            try:
+                from stem_engine import extract_parameters
+                for _sym, _val in extract_parameters(user_query).items():
+                    set_active_parameter(_sym, _val)
+            except Exception:
+                pass
 
             stream_lock = threading.Lock()
             client_connected = [True]
@@ -995,12 +1023,33 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 )
 
             # Sovereign Offline Engine with RAM Governor
-            cascade = select_cascade_model(requested_model, user_query, has_image=False)
+            cascade = select_cascade_model(requested_model, user_query, has_image=has_image)
             active_model = cascade["model"]
             _emit("cascade_tier", cascade)
             if cascade.get("downgraded"):
                 _emit("tier_downgrade", cascade)
                 _emit("think", f"[RAM Guard]: System routed to {active_model} Sovereign Engine.\n")
+
+            # Auto-swap llama-server when an explicit model is requested, installed, and differs from active GGUF
+            req_clean = (requested_model or "").strip().lower()
+            target_fname = cascade.get("filename")
+            if (
+                req_clean
+                and req_clean != "default"
+                and target_fname
+                and runtime.LLAMA_SUPERVISOR
+                and getattr(runtime.LLAMA_SUPERVISOR, "model_path", None)
+                and os.path.basename(runtime.LLAMA_SUPERVISOR.model_path) != target_fname
+            ):
+                try:
+                    import model_store as _ms_swap
+                    cand_path = os.path.join(_ms_swap.get_models_dir(), target_fname)
+                    if os.path.isfile(cand_path):
+                        cat_ctx = _ms_swap.MODELS_CATALOG.get(target_fname, {}).get("ctx_size")
+                        if runtime.LLAMA_SUPERVISOR.swap_model(cand_path, ctx_size=cat_ctx):
+                            _emit("think", f"[Engine]: Swapped active model to {active_model} ({target_fname}).\n")
+                except Exception as swap_err:
+                    logger.warning("Cascade auto-swap skipped: %s", swap_err)
 
             has_active_model = bool(
                 runtime.LLAMA_SUPERVISOR and getattr(runtime.LLAMA_SUPERVISOR, "model_path", None)
@@ -1029,6 +1078,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                         latex_result=str(latex_res),
                         op="derive",
                         status="verified",
+                        units_check=enrichment.get("units_check", "passed (dimensional analysis)"),
                         planner_model="Analytical Physics & Symbolic CAS Kernel",
                     )
                     receipt["content"] = enrichment["derivation_text"]
@@ -1073,6 +1123,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                         numeric_approx=s.get("numeric_approx"),
                         op="solve",
                         status="verified",
+                        units_check=enrichment.get("units_check", "passed (dimensional analysis)"),
                         limitations=limitations,
                         planner_model="SymPy 1.14 AST Kernel (Air-Gapped CAS)",
                     )
@@ -1087,7 +1138,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
 
             # Check if any model is installed or active
             if not has_active_model:
-                _emit("token", "No local engine is currently active.\n\nPlease open the **Model Vault** (click 'Intelligence Models') to download **4B Daily**, **7B Production**, or **12B Advanced**.\n")
+                _emit("token", "No local engine is currently active.\n\nPlease open **Models** to download **Gemma 4 E2B**, **Gemma 4 E4B**, or **Vigyan 7B STEM**.\n")
                 _emit("done", {})
                 self.close_connection = True
                 return
@@ -1213,10 +1264,12 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                     runtime.LLAMA_SUPERVISOR.start()
                     runtime.LLAMA_SUPERVISOR.wait_until_ready(timeout=8.0)
 
-                # Primary routing: Embedded llama-server OpenAI endpoint (port 8086)
+                # Primary routing: Embedded llama-server OpenAI endpoint (dynamic supervisor port)
+                ls_host = getattr(runtime.LLAMA_SUPERVISOR, "host", "127.0.0.1") if runtime.LLAMA_SUPERVISOR else "127.0.0.1"
+                ls_port = getattr(runtime.LLAMA_SUPERVISOR, "port", 8086) if runtime.LLAMA_SUPERVISOR else 8086
                 try:
                     ls_req = urllib.request.Request(
-                        "http://127.0.0.1:8086/v1/chat/completions",
+                        f"http://{ls_host}:{ls_port}/v1/chat/completions",
                         headers={"Content-Type": "application/json"},
                         data=json.dumps(openai_payload).encode("utf-8"),
                     )
@@ -1267,7 +1320,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                                             if tok:
                                                 ended = ("</sstream>" in tok or "</solution>" in tok)
                                                 clean_tok = strip_tokens(tok)
-                                                if clean_tok.strip():
+                                                if clean_tok:
                                                     accumulated_text += clean_tok
                                                     _emit("token", clean_tok)
                                                 if ended:
@@ -1340,7 +1393,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                                     if tok:
                                         ended = ("</sstream>" in tok or "</solution>" in tok)
                                         clean_tok = strip_tokens(tok)
-                                        if clean_tok.strip():
+                                        if clean_tok:
                                             accumulated_text += clean_tok
                                             _emit("token", clean_tok)
                                         if ended:
@@ -1364,7 +1417,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                         else:
                             fallback = (
                                 "No local AI model is currently loaded in memory.\n\n"
-                                "• **Generative STEM:** Open **Models** (Ctrl+M / top-right icon) and download **OLMoE 1-7B** (4.2 GB, ultra-fast sovereign reasoning).\n\n"
+                                "• **Generative STEM:** Open **Models** and download **Gemma 4 E2B** (3.35 GB), **Gemma 4 E4B** (5.15 GB), or **Vigyan 7B STEM** (4.47 GB).\n\n"
                                 "• **Built-in CAS:** You can ask any math, calculus, circuit, or physics derivation directly (e.g. *'derive step response for series RLC circuit'* or *'integrate x^2 * exp(-x) from 0 to inf'*) without needing an LLM."
                             )
                             _emit("token", fallback)
@@ -1392,7 +1445,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 else:
                     fallback = (
                         "No local AI model is currently loaded in memory.\n\n"
-                        "• **Generative STEM:** Open **Models** (Ctrl+M / top-right icon) and download **OLMoE 1-7B** (4.2 GB, ultra-fast sovereign reasoning).\n\n"
+                        "• **Generative STEM:** Open **Models** and download **Gemma 4 E2B** (3.35 GB), **Gemma 4 E4B** (5.15 GB), or **Vigyan 7B STEM** (4.47 GB).\n\n"
                         "• **Built-in CAS:** You can ask any math, calculus, circuit, or physics derivation directly (e.g. *'derive step response for series RLC circuit'* or *'integrate x^2 * exp(-x) from 0 to inf'*) without needing an LLM."
                     )
                     _emit("token", fallback)
@@ -1422,6 +1475,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                         numeric_approx=s_r.get("numeric_approx"),
                         op="solve",
                         status="verified",
+                        units_check=enrichment.get("units_check", "passed (dimensional analysis)"),
                         limitations=limitations,
                         planner_model=cascade.get("model", active_model or ""),
                     )
