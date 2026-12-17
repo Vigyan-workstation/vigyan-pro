@@ -27,24 +27,25 @@ from launch_desktop import (
 
 def test_models_catalog_integrity():
     """Verify that the 3-model 4-bit catalog entries contain valid URLs, tags, and reasonable sizes."""
-    assert "gemma:e2b" in MODELS_CATALOG
+    assert "jigyassa:2b" in MODELS_CATALOG
     assert "gemma:e4b" in MODELS_CATALOG
     assert "vigyan:7b" in MODELS_CATALOG
     assert len(MODELS_CATALOG) >= 3
 
 
 def test_select_cascade_model_routing():
-    """Verify select_cascade_model routes strictly among Gemma 4 E2B, Gemma 4 E4B, and Vigyan 7B."""
-    for test_req in ("gemma:e4b", "gemma:4b", "4b", "default", ""):
+    """Verify select_cascade_model routes strictly among Jigyassa 2B, Gemma 4 E4B, and Vigyan 7B."""
+    for test_req in ("gemma:e4b", "gemma:4b", "4b"):
         res = select_cascade_model(test_req, "Solve laplacian eigenfunction")
         assert res["model"] == "gemma:e4b"
         assert res["downgraded"] is False
         assert "E4B" in res["reason"]
 
-    # Explicit E2B request
-    res_e2b = select_cascade_model("gemma:e2b", "Fast integral")
-    assert res_e2b["model"] == "gemma:e2b"
-    assert res_e2b["tier"] == 1
+    # Default / empty / auto routes to Jigyassa 2B
+    for test_req in ("jigyassa:2b", "default", ""):
+        res_2b = select_cascade_model(test_req, "Fast integral")
+        assert res_2b["model"] == "jigyassa:2b"
+        assert res_2b["tier"] == 1
 
     # Explicit 7B request
     res_7b = select_cascade_model("vigyan:7b", "Doctoral proof")
@@ -151,7 +152,7 @@ def test_pure_stem_three_models_whitelist():
     from llama_supervisor import ALLOWED_SOVEREIGN_MODELS as SUPERVISOR_ALLOWED
 
     expected_models = {
-        "gemma-4-E2B_q4_0-it.gguf",
+        "jigyasaya-2b-Q4_K_M.gguf",
         "gemma-4-E4B_q4_0-it.gguf",
         "vigyan-7b-stem-q4_k_m.gguf",
     }
@@ -159,7 +160,7 @@ def test_pure_stem_three_models_whitelist():
     assert BACKEND_ALLOWED == expected_models
     assert SUPERVISOR_ALLOWED == expected_models
 
-    assert BACKEND_CATALOG["gemma:e2b"]["dest_filename"] == "gemma-4-E2B_q4_0-it.gguf"
+    assert BACKEND_CATALOG["jigyassa:2b"]["dest_filename"] == "jigyasaya-2b-Q4_K_M.gguf"
     assert BACKEND_CATALOG["gemma:e4b"]["dest_filename"] == "gemma-4-E4B_q4_0-it.gguf"
     assert BACKEND_CATALOG["vigyan:7b"]["dest_filename"] == "vigyan-7b-stem-q4_k_m.gguf"
 
@@ -180,18 +181,18 @@ def test_hf_token_discovery():
 
 
 def test_pure_stem_model_routing():
-    """Verify select_cascade_model routes among Gemma 4 E2B, Gemma 4 E4B, and Vigyan 7B."""
-    res_e2b = select_cascade_model("gemma:e2b", "Solve fast integral")
-    assert res_e2b["model"] == "gemma:e2b"
-    assert res_e2b["tier"] == 1
+    """Verify select_cascade_model routes among Jigyassa 2B, Gemma 4 E4B, and Vigyan 7B."""
+    res_2b = select_cascade_model("jigyassa:2b", "Solve fast integral")
+    assert res_2b["model"] == "jigyassa:2b"
+    assert res_2b["tier"] == 1
 
     res_7b = select_cascade_model("vigyan:7b", "Prove topological theorem")
     assert res_7b["model"] == "vigyan:7b"
     assert res_7b["tier"] == 3
 
     res_default = select_cascade_model("auto", "Calculate integral")
-    assert res_default["model"] == "gemma:e4b"
-    assert res_default["tier"] == 2
+    assert res_default["model"] == "jigyassa:2b"
+    assert res_default["tier"] == 1
 
     res_vision = select_cascade_model("", "Read circuit", has_image=True)
     assert res_vision["model"] == "gemma:e4b"

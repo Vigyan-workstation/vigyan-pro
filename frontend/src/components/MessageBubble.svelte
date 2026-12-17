@@ -6,12 +6,34 @@
   import type { ToolResult } from "../lib/ollama";
   import type { Attachment, Digest, ReceiptStatus, ReceiptMeta } from "../lib/chatStore.svelte";
 
+  export interface AgentStepItem {
+    id: string;
+    kind: "step" | "tool_call" | "tool_result" | "verify" | "artifact";
+    step?: number;
+    title: string;
+    detail?: string;
+    status: "running" | "done" | "error" | "waiting";
+    timestamp: number;
+  }
+
+  export interface PendingApproval {
+    approval_id: string;
+    tool: string;
+    args: Record<string, any>;
+    summary: string;
+    status: "pending" | "approved" | "denied" | "submitting" | "error";
+    error?: string;
+  }
+
   interface Props {
     id?: string;
     role: "user" | "assistant";
     content: string;
     streaming?: boolean;
     toolResults?: ToolResult[];
+    agentSteps?: AgentStepItem[];
+    pendingApprovals?: PendingApproval[];
+    verificationInfo?: { groundedness?: number; verified_sources?: any[]; sympy_residual?: string; status?: string } | null;
     attachment?: Attachment;
     digest?: Digest;
     artifact?: any;
@@ -21,6 +43,7 @@
     onDelete?: (id: string) => void;
     onReceiptClick?: (meta: ReceiptMeta) => void;
     onOpenCanvas?: () => void;
+    onApproveTool?: (approvalId: string, approved: boolean) => void;
   }
   let {
     id,
@@ -28,13 +51,19 @@
     content,
     streaming = false,
     toolResults = [],
+    agentSteps = [],
+    pendingApprovals = [],
+    verificationInfo = null,
     attachment,
     receiptStatus,
     receiptMeta,
     onDelete,
     onReceiptClick,
     onOpenCanvas,
+    onApproveTool,
   }: Props = $props();
+
+  let timelineExpanded = $state(true);
 
   let copied = $state(false);
   let copiedLatex = $state(false);
@@ -161,9 +190,121 @@
       </button>
     {/if}
   </div>
-{:else}
+  {:else}
+  {@const meaningfulSteps = (agentSteps || []).filter(s => s.kind === 'tool_call' || s.kind === 'tool_result' || s.kind === 'artifact')}
   <!-- Pure Linear Scientific Execution Card -->
   <div class="execution-card my-2.5 p-4 rounded-[var(--r)] bg-[var(--surface)] border border-[var(--line)] shadow-xs transition-all hover:border-[var(--line-2)] group">
+
+    <!-- Agent Step Timeline (shown only when real tools or artifacts executed) -->
+    {#if meaningfulSteps.length > 0}
+      <div class="mb-3 rounded-[var(--r)] border border-[var(--line)] bg-[var(--surface-card)]/70 overflow-hidden font-mono text-[11px]">
+        <button
+          type="button"
+          onclick={() => (timelineExpanded = !timelineExpanded)}
+          class="w-full px-3 py-1.5 flex items-center justify-between text-left hover:bg-[var(--line-2)] transition-colors cursor-pointer"
+        >
+          <span class="flex items-center gap-2 text-[var(--text-2)]">
+            <span class="w-1.5 h-1.5 rounded-full {streaming ? 'bg-[var(--accent)] animate-pulse' : 'bg-[var(--ok)]'}"></span>
+            <span class="font-semibold text-[var(--text)]">Steps</span>
+            <span class="text-[var(--text-3)] tabular-nums">({meaningfulSteps.length})</span>
+          </span>
+          <span class="text-[10px] text-[var(--text-3)]">{timelineExpanded ? "▾" : "▸"}</span>
+        </button>
+
+        {#if timelineExpanded}
+          <div class="px-3 py-2 border-t border-[var(--line-2)] space-y-1.5">
+            {#each meaningfulSteps as s (s.id)}
+              <div class="flex items-start gap-2 leading-snug">
+                <span class="mt-1 w-1.5 h-1.5 rounded-full shrink-0 {s.status === 'error'
+                  ? 'bg-[var(--err)]'
+                  : s.status === 'waiting'
+                  ? 'bg-[var(--warn)] animate-pulse'
+                  : s.status === 'running'
+                  ? 'bg-[var(--accent)] animate-pulse'
+                  : 'bg-[var(--ok)]'}"></span>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[var(--text)] font-medium truncate">{s.title}</span>
+                    <span class="text-[10px] text-[var(--text-3)] uppercase shrink-0">{s.kind.replace('_', ' ')}</span>
+                  </div>
+                  {#if s.detail}
+                    <div class="text-[10.5px] text-[var(--text-2)] truncate">{s.detail}</div>
+                  {/if}
+                </div>
+              </div>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
+
+    <!-- 1-Click Tool Approval Cards (Tier 2 Sandboxed Actions) -->
+    {#if pendingApprovals && pendingApprovals.length > 0}
+      <div class="mb-3 space-y-2">
+        {#each pendingApprovals as ap (ap.approval_id)}
+          <div class="rounded-[var(--r)] border border-[var(--accent)]/40 bg-[var(--surface-card)] p-3 font-mono text-xs space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] text-[10px] uppercase font-semibold shrink-0">
+                  Approval Required
+                </span>
+                <span class="text-[var(--text)] font-semibold truncate">{ap.tool}</span>
+              </div>
+              <span class="text-[10px] uppercase shrink-0 {ap.status === 'approved'
+                ? 'text-[var(--ok)]'
+                : ap.status === 'denied'
+                ? 'text-[var(--err)]'
+                : 'text-[var(--warn)]'}">
+                {ap.status}
+              </span>
+            </div>
+
+            {#if ap.summary}
+              <div class="text-[11.5px] text-[var(--text-2)]">{ap.summary}</div>
+            {/if}
+
+            {#if ap.args && Object.keys(ap.args).length > 0}
+              <pre class="p-2 rounded bg-[var(--bg)] border border-[var(--line)] text-[10.5px] text-[var(--text-2)] overflow-x-auto max-h-28">{JSON.stringify(ap.args, null, 2)}</pre>
+            {/if}
+
+            {#if ap.error}
+              <div class="text-[11px] text-[var(--err)]">{ap.error}</div>
+            {/if}
+
+            {#if ap.status === "pending" || ap.status === "error"}
+              <div class="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onclick={() => onApproveTool?.(ap.approval_id, true)}
+                  class="px-3 py-1 rounded-[4px] bg-[var(--accent)] text-[#181412] font-semibold text-[11px] hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  onclick={() => onApproveTool?.(ap.approval_id, false)}
+                  class="px-3 py-1 rounded-[4px] bg-rose-500/15 text-rose-300 border border-rose-500/30 font-semibold text-[11px] hover:bg-rose-500/25 active:scale-95 transition-all cursor-pointer"
+                >
+                  Deny
+                </button>
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
+
+    <!-- Groundedness & Verification Summary (only shown when verified with >0% or SymPy residual) -->
+    {#if verificationInfo && !streaming && ((verificationInfo.groundedness && verificationInfo.groundedness > 0) || verificationInfo.sympy_residual)}
+      <div class="mb-2.5 px-3 py-1.5 rounded-[var(--r)] bg-[var(--surface-card)] border border-[var(--line)] flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono">
+        <span class="text-[var(--ok)] font-medium">
+          ✓ Verified{verificationInfo.groundedness && verificationInfo.groundedness > 0 ? ` · ${(verificationInfo.groundedness * 100).toFixed(0)}% grounded` : ""}
+        </span>
+        {#if verificationInfo.sympy_residual}
+          <span class="text-[var(--text-3)] tabular-nums">Residual: {verificationInfo.sympy_residual}</span>
+        {/if}
+      </div>
+    {/if}
 
     <!-- Interactive Plots / Tools -->
     {#if toolResults && toolResults.length > 0}

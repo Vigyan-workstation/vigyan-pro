@@ -17,12 +17,23 @@ import base64
 import hashlib
 import threading
 import logging
+import uuid
+from logging.handlers import RotatingFileHandler
 import urllib.request
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Optional, Dict
+from typing import Any, Optional, Dict, List
 
 logger = logging.getLogger("vigyan.desktop")
+try:
+    _log_dir = os.path.expanduser("~/.vigyan/logs")
+    os.makedirs(_log_dir, exist_ok=True)
+    if not any(isinstance(h, RotatingFileHandler) for h in logger.handlers):
+        _fh = RotatingFileHandler(os.path.join(_log_dir, "vigyan.log"), maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8")
+        _fh.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+        logger.addHandler(_fh)
+except Exception:
+    pass
 
 # Active Symbolic Working Memory (Parameters Scratchpad)
 _ACTIVE_PARAMS: Dict[str, Any] = {}
@@ -72,6 +83,8 @@ from model_store import (
     get_storage_stats,
 )
 from chat_stream import compress_conversation_history, select_cascade_model
+import rag_store
+import agent_tools
 
 
 # Structural chat tokens that must never reach the UI (raw special-token leakage).
@@ -195,13 +208,38 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
         else:
             self.send_header("Access-Control-Allow-Origin", "http://127.0.0.1")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Vigyan-Token")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Vigyan-Token, X-Request-ID")
+        req_id = self.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+        self.send_header("X-Request-ID", req_id)
         self.end_headers()
 
     def do_OPTIONS(self):
         self._send_cors(200)
 
     def do_GET(self):
+        if self.path == "/api/health/ready" or self.path.startswith("/api/health/ready?") or self.path == "/health/ready":
+            import shutil
+            rag_ok = False
+            try:
+                import rag_store
+                rag_store.list_documents()
+                rag_ok = True
+            except Exception:
+                rag_ok = False
+            disk_free_gb = round(shutil.disk_usage(os.path.expanduser("~/.vigyan")).free / (1024 ** 3), 2) if os.path.exists(os.path.expanduser("~/.vigyan")) else 0.0
+            ready_payload = {
+                "ready": True,
+                "bridge": True,
+                "llama_supervisor": bool(runtime.LLAMA_SUPERVISOR),
+                "llama_healthy": runtime.LLAMA_SUPERVISOR.is_healthy() if runtime.LLAMA_SUPERVISOR else False,
+                "rag_db": rag_ok,
+                "sympy": _SYMPY_ENGINE is not None,
+                "disk_free_gb": disk_free_gb,
+            }
+            self._send_cors(200)
+            self.wfile.write(json.dumps(ready_payload).encode("utf-8"))
+            return
+
         if self.path.startswith("/health"):
             tel = get_system_telemetry()
             payload = dict(tel)
@@ -212,7 +250,7 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
                 "llama_loaded": bool(runtime.LLAMA_SUPERVISOR and runtime.LLAMA_SUPERVISOR.owns_process),
                 "sympy": _SYMPY_ENGINE is not None,
                 "sympy_cas": True,
-                "ram_governor": {"active": True, "threshold_pct": 88.0},
+                "ram_governor": {"active": True, "threshold_pct": 95.0},
                 "telemetry": tel,
             })
             self._send_cors(200)
@@ -238,6 +276,16 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
             mem = get_active_parameters()
             self._send_cors(200)
             self.wfile.write(json.dumps({"parameters": mem}).encode("utf-8"))
+            return
+
+        if self.path == "/api/rag/docs" or self.path.startswith("/api/rag/docs?"):
+            try:
+                docs = rag_store.list_documents()
+                self._send_cors(200)
+                self.wfile.write(json.dumps({"success": True, "documents": docs}).encode("utf-8"))
+            except Exception as e:
+                self._send_cors(500)
+                self.wfile.write(json.dumps({"success": False, "error": str(e)}).encode("utf-8"))
             return
 
         if self.path.startswith("/api/models/download/status") or self.path.startswith("/api/models/downloads"):
@@ -960,6 +1008,69 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
             self.wfile.write(json.dumps(res).encode("utf-8"))
             return
 
+        if self.path == "/api/agent/approve" or self.path.startswith("/api/agent/approve?"):
+            approval_id = str(body.get("approval_id") or "").strip()
+            if not approval_id:
+                self._send_cors(400)
+                self.wfile.write(json.dumps({"success": False, "error": "approval_id is required"}).encode("utf-8"))
+                return
+            approved = bool(body.get("approved", False))
+            ok = agent_tools.APPROVAL_MANAGER.resolve(approval_id, approved)
+            if not ok:
+                self._send_cors(404)
+                self.wfile.write(json.dumps({
+                    "success": False,
+                    "approval_id": approval_id,
+                    "error": "Approval request not found or expired",
+                }).encode("utf-8"))
+                return
+            self._send_cors(200)
+            self.wfile.write(json.dumps({
+                "success": True,
+                "approval_id": approval_id,
+                "approved": approved,
+            }).encode("utf-8"))
+            return
+
+        if self.path == "/api/rag/search" or self.path.startswith("/api/rag/search?"):
+            query = str(body.get("query") or "").strip()
+            try:
+                top_k = max(1, min(50, int(body.get("top_k", 5))))
+            except Exception:
+                top_k = 5
+            try:
+                results = rag_store.search_chunks(query, top_k=top_k) if query else []
+                self._send_cors(200)
+                self.wfile.write(json.dumps({
+                    "success": True,
+                    "query": query,
+                    "results": results,
+                }).encode("utf-8"))
+            except Exception as e:
+                self._send_cors(500)
+                self.wfile.write(json.dumps({"success": False, "error": str(e)}).encode("utf-8"))
+            return
+
+        if self.path == "/api/compute/run" or self.path.startswith("/api/compute/run?"):
+            code = str(body.get("code") or "")
+            try:
+                timeout = max(1, min(60, int(body.get("timeout", 10))))
+            except Exception:
+                timeout = 10
+            workspace_root = body.get("workspace_root") or os.getcwd()
+            try:
+                res = agent_tools.python_compute(
+                    code=code,
+                    timeout=timeout,
+                    workspace_root=workspace_root,
+                )
+                self._send_cors(200)
+                self.wfile.write(json.dumps(res).encode("utf-8"))
+            except Exception as e:
+                self._send_cors(500)
+                self.wfile.write(json.dumps({"success": False, "error": str(e)}).encode("utf-8"))
+            return
+
         if self.path.startswith("/api/chat") or self.path.startswith("/api/agent/stream"):
             telemetry = get_system_telemetry()
             user_query = (body.get("query") or body.get("message") or body.get("prompt") or "").strip()
@@ -1017,6 +1128,16 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                     set_active_parameter(_sym, _val)
             except Exception:
                 pass
+
+            rag_chunks: List[Dict[str, Any]] = []
+            _trivial_q = re.match(r"^(hi+|hello|hey|thanks?|ok|okay|yo|sup|try again|test)[!.\s]*$", user_query.strip(), re.IGNORECASE)
+            if user_query and not _trivial_q and len(user_query.split()) >= 3 and not re.match(r"^/(int|diff|lim|solve|simplify|expand|factor|plot)\b", user_query, re.IGNORECASE):
+                try:
+                    raw_chunks = rag_store.search_chunks(user_query, top_k=5)
+                    rag_chunks = [c for c in raw_chunks if float(c.get("score", 0.0)) > 0.15]
+                except Exception as rag_err:
+                    logger.debug("RAG search skipped: %s", rag_err)
+                    rag_chunks = []
 
             stream_lock = threading.Lock()
             client_connected = [True]
@@ -1085,6 +1206,31 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                     f"CRITICAL: The analytical result above was derived and verified by the local symbolic CAS kernel. "
                     f"You MUST use this exact result ({s.get('result')}) in your response and never contradict it."
                 )
+
+            if rag_chunks:
+                _emit("think", f"Retrieved {len(rag_chunks)} relevant knowledge base chunk(s).\n")
+                rag_lines = ["\n[RETRIEVED KNOWLEDGE BASE CONTEXT]:"]
+                for _r_idx, _ch in enumerate(rag_chunks, 1):
+                    _fname = _ch.get("filename", "unknown")
+                    _cidx = _ch.get("chunk_idx", 0)
+                    _score = _ch.get("score", 0.0)
+                    _txt = str(_ch.get("text", ""))[:1200]
+                    rag_lines.append(f"[{_r_idx}] ({_fname}#{_cidx}, score={_score}): {_txt}")
+                rag_lines.append("Cite relevant sources by filename when using this context.")
+                sys_prompt += "\n".join(rag_lines)
+
+            sys_prompt += (
+                "\n[AGENTIC TOOLS]:\n"
+                "You can invoke local tools by emitting <tool_call>{\"name\": \"<tool>\", \"args\": {...}}</tool_call>:\n"
+                "- sympy_eval: {\"expression\": \"...\"}\n"
+                "- plot_function: {\"expression\": \"...\", \"x_min\": -10, \"x_max\": 10, \"title\": \"...\"}\n"
+                "- python_compute: {\"code\": \"...\"}\n"
+                "- fs_list: {\"path\": \".\"}\n"
+                "- fs_read: {\"path\": \"...\", \"start_line\": 1, \"end_line\": 200}\n"
+                "- fs_write: {\"path\": \"...\", \"content\": \"...\"} (requires 1-click user approval)\n"
+                "- run_cli: {\"command\": \"...\"} (read-only auto-allowed; mutating requires approval)\n"
+                "Only emit <tool_call> when you need to compute, verify, plot, or inspect files; otherwise answer directly."
+            )
 
             # Sovereign Offline Engine with RAM Governor
             cascade = select_cascade_model(requested_model, user_query, has_image=has_image)
@@ -1203,7 +1349,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
 
             # Check if any model is installed or active
             if not has_active_model:
-                _emit("token", "No local engine is currently active.\n\nPlease open **Models** to download **Gemma 4 E2B**, **Gemma 4 E4B**, or **Vigyan 7B STEM**.\n")
+                _emit("token", "No local engine is currently active.\n\nPlease open **Models (⌘O)** to download **Jigyassa 2B**, **Gemma 4 E4B**, or **Vigyan 7B STEM**.\n")
                 _emit("done", {})
                 self.close_connection = True
                 return
@@ -1284,17 +1430,6 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                         stop_sequences.append(ms)
 
                 is_active_vl = has_image or ("vl" in os.path.basename(getattr(runtime.LLAMA_SUPERVISOR, "model_path", "") or "").lower())
-                openai_payload = {
-                    "model": active_model or "gemma:4b",
-                    "messages": model_messages,
-                    "temperature": user_temp,
-                    "top_p": 0.95,
-                    "max_tokens": min(target_ctx, 4096),
-                    "stream": True,
-                    "stop": stop_sequences,
-                    "repeat_penalty": 1.15,
-                    "repeat_last_n": 64,
-                }
 
                 # Keep-alive silent heartbeat thread to prevent socket drop without user-facing noise
                 _emit("status", {"type": "thinking"})
@@ -1316,192 +1451,93 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                     governor_tripped[0] = True
                     _emit("ram_governor_trip", {
                         "ram_percent": pct,
-                        "threshold": 92.0,
+                        "threshold": 95.0,
                         "evicted_model": active_model,
                     })
                     _emit("token", f"\n\n**[RAM Safety Guard]**: System memory reached {pct:.1f}%. Generation was safely stopped to protect your PC from freezing.")
 
-                governor = RAMGovernor(threshold_pct=92.0, interval_sec=0.1)
+                governor = RAMGovernor(threshold_pct=95.0, interval_sec=0.1)
                 governor.start(_on_ram_trip, active_model)
 
                 accumulated_text = ""
-                streamed_from_llama = False
-                last_llama_exc: Optional[str] = None
-                in_think_block = [False]
+                final_answer_text = ""
+                executed_steps = 0
+                max_steps = 5
+                workspace_root = body.get("workspace_root") or os.getcwd()
+
+                def _emit_approval(payload: Dict[str, Any]) -> None:
+                    _emit("approval_required", payload)
 
                 # Ensure embedded llama-server is ready before attempting stream (lazy on-demand wake-up)
                 if runtime.LLAMA_SUPERVISOR:
                     runtime.LLAMA_SUPERVISOR.record_activity()
                     if not runtime.LLAMA_SUPERVISOR.is_healthy():
-                        _emit("think", f"Loading {active_model or 'model'} into memory…\n")
                         runtime.LLAMA_SUPERVISOR.start()
                         runtime.LLAMA_SUPERVISOR.wait_until_ready(timeout=45.0)
                         runtime.LLAMA_SUPERVISOR.record_activity()
 
-                # Primary routing: Embedded llama-server OpenAI endpoint (dynamic supervisor port)
-                ls_host = getattr(runtime.LLAMA_SUPERVISOR, "host", "127.0.0.1") if runtime.LLAMA_SUPERVISOR else "127.0.0.1"
-                ls_port = getattr(runtime.LLAMA_SUPERVISOR, "port", 8086) if runtime.LLAMA_SUPERVISOR else 8086
-                try:
-                    ls_req = urllib.request.Request(
-                        f"http://{ls_host}:{ls_port}/v1/chat/completions",
-                        headers={"Content-Type": "application/json"},
-                        data=json.dumps(openai_payload).encode("utf-8"),
+                # Bounded ReAct agentic loop (max 5 iterations)
+                for step_idx in range(1, max_steps + 1):
+                    if governor_tripped[0] or not client_connected[0]:
+                        break
+                    executed_steps = step_idx
+                    if step_idx > 1:
+                        _emit("step_start", {"step": step_idx, "max_steps": max_steps})
+
+                    step_text, streamed_ok = self._stream_llm_step(
+                        model_messages=model_messages,
+                        active_model=active_model,
+                        target_ctx=target_ctx,
+                        user_temp=user_temp,
+                        stop_sequences=stop_sequences,
+                        telemetry=telemetry,
+                        user_cfg=user_cfg,
+                        governor_tripped=governor_tripped,
+                        client_connected=client_connected,
+                        _emit=_emit,
+                        hb_stop=hb_stop,
+                        enrichment=enrichment,
                     )
-                    with urllib.request.urlopen(ls_req, timeout=180) as resp:
-                        hb_stop.set()
-                        _emit("status", {"type": "ready", "message": "Inference stream active"})
-                        streamed_from_llama = True
-                        for raw_line in resp:
-                            if governor_tripped[0] or not client_connected[0]:
-                                break
-                            line_s = raw_line.decode("utf-8", errors="replace").strip()
-                            if not line_s or line_s.startswith(":"):
-                                continue
-                            if line_s.startswith("data: "):
-                                data_part = line_s[6:].strip()
-                                if data_part == "[DONE]":
-                                    break
-                                try:
-                                    chunk = json.loads(data_part)
-                                    choices = chunk.get("choices", [])
-                                    if choices:
-                                        delta = choices[0].get("delta", {})
-                                        reasoning = delta.get("reasoning_content") or delta.get("reasoning") or ""
-                                        if reasoning:
-                                            _emit("think", reasoning)
+                    if step_text:
+                        if accumulated_text:
+                            accumulated_text += "\n"
+                        accumulated_text += step_text
+                        final_answer_text = step_text
 
-                                        tok = delta.get("content", "")
-                                        if tok:
-                                            if "<think>" in tok:
-                                                parts = tok.split("<think>", 1)
-                                                if parts[0]:
-                                                    p0 = strip_tokens(parts[0])
-                                                    if p0:
-                                                        accumulated_text += p0
-                                                        _emit("token", p0)
-                                                in_think_block[0] = True
-                                                tok = parts[1]
-                                            if in_think_block[0]:
-                                                if "</think>" in tok:
-                                                    t_parts = tok.split("</think>", 1)
-                                                    if t_parts[0]:
-                                                        _emit("think", t_parts[0])
-                                                    in_think_block[0] = False
-                                                    tok = t_parts[1]
-                                                else:
-                                                    _emit("think", tok)
-                                                    tok = ""
-                                            if tok:
-                                                ended = ("</sstream>" in tok or "</solution>" in tok)
-                                                clean_tok = strip_tokens(tok)
-                                                if clean_tok:
-                                                    accumulated_text += clean_tok
-                                                    _emit("token", clean_tok)
-                                                if ended:
-                                                    break
-                                except Exception:
-                                    continue
-                except Exception as ls_exc:
-                    last_llama_exc = str(ls_exc)
-                    print(f"[WARN] llama-server stream unavailable: {ls_exc}; trying Ollama fallback", file=sys.stderr)
+                    if not streamed_ok or governor_tripped[0] or not client_connected[0]:
+                        break
 
-                if not streamed_from_llama and not governor_tripped[0]:
-                    # Fallback to local Ollama daemon if available
-                    try:
-                        ollama_payload = {
-                            "model": active_model,
-                            "messages": model_messages,
-                            "options": {
-                                "num_gpu": telemetry.get("gpu", {}).get("num_gpu", 0),
-                                "num_thread": user_cfg.get("cpu_threads", 4),
-                                "num_ctx": target_ctx,
-                                "num_batch": 256,
-                                "num_predict": min(target_ctx, 4096),
-                                "repeat_penalty": 1.15,
-                                "repeat_last_n": 64,
-                                "temperature": user_temp,
-                                "stop": stop_sequences,
-                            },
-                            "stream": True,
-                        }
-                        req = urllib.request.Request(
-                            "http://127.0.0.1:11434/api/chat",
-                            headers={"Content-Type": "application/json"},
-                            data=json.dumps(ollama_payload).encode("utf-8"),
+                    tool_calls = self._extract_tool_calls(step_text)
+                    if not tool_calls:
+                        break
+
+                    tool_feedback_parts: List[str] = []
+                    for tc in tool_calls:
+                        t_name = tc["name"]
+                        t_args = tc["args"]
+                        _emit("tool_call", {"step": step_idx, "name": t_name, "args": t_args})
+                        t_res = self._dispatch_tool_call(
+                            t_name=t_name,
+                            t_args=t_args,
+                            step_idx=step_idx,
+                            workspace_root=workspace_root,
+                            emit_fn=_emit,
+                            emit_approval_cb=_emit_approval,
                         )
-                        with urllib.request.urlopen(req, timeout=180) as resp:
-                            hb_stop.set()
-                            _emit("status", {"type": "ready", "message": "Inference stream active (fallback)"})
-                            for line in resp:
-                                if governor_tripped[0] or not client_connected[0]:
-                                    break
-                                line_s = line.decode("utf-8").strip()
-                                if not line_s:
-                                    continue
-                                chunk = json.loads(line_s)
-                                msg = chunk.get("message", {})
-                                reasoning = msg.get("thinking") or ""
-                                if reasoning:
-                                    _emit("think", reasoning)
-                                tok = msg.get("content", "")
-                                if tok:
-                                    if "<think>" in tok:
-                                        parts = tok.split("<think>", 1)
-                                        if parts[0]:
-                                            p0 = strip_tokens(parts[0])
-                                            if p0:
-                                                accumulated_text += p0
-                                                _emit("token", p0)
-                                        in_think_block[0] = True
-                                        tok = parts[1]
-                                    if in_think_block[0]:
-                                        if "</think>" in tok:
-                                            t_parts = tok.split("</think>", 1)
-                                            if t_parts[0]:
-                                                _emit("think", t_parts[0])
-                                            in_think_block[0] = False
-                                            tok = t_parts[1]
-                                        else:
-                                            _emit("think", tok)
-                                            tok = ""
-                                    if tok:
-                                        ended = ("</sstream>" in tok or "</solution>" in tok)
-                                        clean_tok = strip_tokens(tok)
-                                        if clean_tok:
-                                            accumulated_text += clean_tok
-                                            _emit("token", clean_tok)
-                                        if ended:
-                                            break
-                    except Exception as ollama_exc:
-                        hb_stop.set()
-                        if enrichment.get("derivation_text"):
-                            fallback = enrichment["derivation_text"]
-                            _emit("token", fallback)
-                            accumulated_text += fallback
-                        elif enrichment.get("sympy"):
-                            s = enrichment["sympy"]
-                            fallback = (
-                                f"### Exact Closed-Form Symbolic Solution\n\n"
-                                f"**Evaluated AST:** `{s.get('expression')}`\n\n"
-                                f"$$\\mathbf{{{s.get('latex')}}}$$\n\n"
-                                f"**Numerical Approximation:** `{s.get('numeric_approx')}`\n"
-                            )
-                            _emit("token", fallback)
-                            accumulated_text += fallback
-                        else:
-                            fallback = (
-                                "No local AI model is currently loaded in memory.\n\n"
-                                "• **Generative STEM:** Open **Models** and download **Gemma 4 E2B** (3.35 GB), **Gemma 4 E4B** (5.15 GB), or **Vigyan 7B STEM** (4.47 GB).\n\n"
-                                "• **Built-in CAS:** You can ask any math, calculus, circuit, or physics derivation directly (e.g. *'derive step response for series RLC circuit'* or *'integrate x^2 * exp(-x) from 0 to inf'*) without needing an LLM."
-                            )
-                            _emit("token", fallback)
-                            accumulated_text += fallback
+                        tool_feedback_parts.append(
+                            f"[TOOL_RESULT name={t_name}]:\n{json.dumps(t_res, default=str)[:4000]}"
+                        )
+
+                    if step_idx >= max_steps:
+                        break
+
+                    model_messages.append({"role": "assistant", "content": step_text})
+                    model_messages.append({"role": "user", "content": "\n\n".join(tool_feedback_parts)})
 
                 governor.stop()
                 hb_stop.set()
                 if runtime.LLAMA_SUPERVISOR:
                     runtime.LLAMA_SUPERVISOR.record_activity()
-                self._parse_and_execute_tools(accumulated_text, _emit)
 
             except Exception as exc:
                 if enrichment.get("derivation_text"):
@@ -1521,21 +1557,36 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 else:
                     fallback = (
                         "No local AI model is currently loaded in memory.\n\n"
-                        "• **Generative STEM:** Open **Models** and download **Gemma 4 E2B** (3.35 GB), **Gemma 4 E4B** (5.15 GB), or **Vigyan 7B STEM** (4.47 GB).\n\n"
+                        "• **Generative STEM:** Open **Models (⌘O)** and download **Jigyassa 2B** (3.42 GB), **Gemma 4 E4B** (5.15 GB), or **Vigyan 7B STEM** (4.47 GB).\n\n"
                         "• **Built-in CAS:** You can ask any math, calculus, circuit, or physics derivation directly (e.g. *'derive step response for series RLC circuit'* or *'integrate x^2 * exp(-x) from 0 to inf'*) without needing an LLM."
                     )
                     _emit("token", fallback)
                     accumulated_text += fallback
 
+            # Post-generation verification: RAG claim groundedness + SymPy residual
+            rag_verify: Dict[str, Any] = {
+                "groundedness": 0.0,
+                "score": 0.0,
+                "verified_sources": [],
+                "total_claims": 0,
+                "supported_claims": 0,
+            }
+            try:
+                answer_for_verify = (locals().get("final_answer_text") or locals().get("accumulated_text") or "").strip()
+                if answer_for_verify and rag_chunks:
+                    rag_verify = rag_store.verify_claims(answer_for_verify, rag_chunks)
+            except Exception as rv_err:
+                logger.debug("RAG claim verification skipped: %s", rv_err)
+
             # Tri-State Derivation Receipt & Mathematical Verification
             # 1. verified: Proven by SymPy CAS (pre-inference or post-scanner)
             # 2. unable_to_check: Equations present but SymPy hit unsupported syntax / non-elementary form
             # 3. unverified: Purely conceptual / heuristic LLM output
+            receipt = None
+            receipt_status = "unverified"
+            cas_reason = "Conceptual / heuristic response without formal mathematical derivation"
             try:
                 import derivation_receipt as _dr
-                receipt = None
-                receipt_status = "unverified"
-                cas_reason = "Conceptual / heuristic response without formal mathematical derivation"
 
                 if enrichment.get("sympy"):
                     s_r = enrichment["sympy"]
@@ -1604,55 +1655,330 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                         cas_reason = "Conceptual / heuristic response without formal mathematical derivation"
 
                 if receipt:
+                    receipt["verified_sources"] = rag_verify.get("verified_sources", [])
+                    receipt["groundedness"] = rag_verify.get("groundedness", 0.0)
+                    try:
+                        _dr.sign_receipt(receipt)
+                    except Exception:
+                        pass
                     wire = _persist_and_wire_receipt(receipt, receipt_status, cas_reason)
+                    wire["verified_sources"] = receipt["verified_sources"]
+                    wire["groundedness"] = receipt["groundedness"]
                     _emit("receipt_ready", wire)
             except Exception as rec_err:
                 logger.exception("Receipt generation skipped: %s", rec_err)
 
-            _emit("done", {})
+            _emit("verify", {
+                "groundedness": rag_verify.get("groundedness", 0.0),
+                "score": rag_verify.get("score", 0.0),
+                "verified_sources": rag_verify.get("verified_sources", []),
+                "total_claims": rag_verify.get("total_claims", 0),
+                "supported_claims": rag_verify.get("supported_claims", 0),
+                "sympy_verified": (receipt_status == "verified"),
+                "sympy_status": receipt_status,
+                "sympy_residual": receipt.get("verification", {}).get("residual_error", "N/A") if receipt else "N/A",
+            })
+
+            _emit("done", {"steps": locals().get("executed_steps", 0)})
             self.close_connection = True
             return
 
         self._send_cors(404)
         self.wfile.write(b'{"error":"unknown endpoint"}')
 
-    def _parse_and_execute_tools(self, text: str, emit_fn):
-        tool_matches = re.findall(r"<tool_call>(.*?)</tool_call>", text, re.DOTALL)
-        for t_str in tool_matches:
+    def _stream_llm_step(
+        self,
+        model_messages: List[Dict[str, Any]],
+        active_model: str,
+        target_ctx: int,
+        user_temp: float,
+        stop_sequences: List[str],
+        telemetry: Dict[str, Any],
+        user_cfg: Dict[str, Any],
+        governor_tripped: List[bool],
+        client_connected: List[bool],
+        _emit,
+        hb_stop: threading.Event,
+        enrichment: Dict[str, Any],
+    ):
+        """Stream a single LLM turn from llama-server (or Ollama fallback)."""
+        step_text = ""
+        streamed_from_llama = False
+        in_think_block = [False]
+        openai_payload = {
+            "model": active_model or "gemma:4b",
+            "messages": model_messages,
+            "temperature": user_temp,
+            "top_p": 0.95,
+            "max_tokens": min(target_ctx, 4096),
+            "stream": True,
+            "stop": stop_sequences,
+            "repeat_penalty": 1.15,
+            "repeat_last_n": 64,
+        }
+
+        ls_host = getattr(runtime.LLAMA_SUPERVISOR, "host", "127.0.0.1") if runtime.LLAMA_SUPERVISOR else "127.0.0.1"
+        ls_port = getattr(runtime.LLAMA_SUPERVISOR, "port", 8086) if runtime.LLAMA_SUPERVISOR else 8086
+        try:
+            ls_req = urllib.request.Request(
+                f"http://{ls_host}:{ls_port}/v1/chat/completions",
+                headers={"Content-Type": "application/json"},
+                data=json.dumps(openai_payload).encode("utf-8"),
+            )
+            with urllib.request.urlopen(ls_req, timeout=180) as resp:
+                hb_stop.set()
+                _emit("status", {"type": "ready", "message": "Inference stream active"})
+                streamed_from_llama = True
+                for raw_line in resp:
+                    if governor_tripped[0] or not client_connected[0]:
+                        break
+                    line_s = raw_line.decode("utf-8", errors="replace").strip()
+                    if not line_s or line_s.startswith(":"):
+                        continue
+                    if line_s.startswith("data: "):
+                        data_part = line_s[6:].strip()
+                        if data_part == "[DONE]":
+                            break
+                        try:
+                            chunk = json.loads(data_part)
+                            choices = chunk.get("choices", [])
+                            if choices:
+                                delta = choices[0].get("delta", {})
+                                reasoning = delta.get("reasoning_content") or delta.get("reasoning") or ""
+                                if reasoning:
+                                    _emit("think", reasoning)
+
+                                tok = delta.get("content", "")
+                                if tok:
+                                    if "<think>" in tok:
+                                        parts = tok.split("<think>", 1)
+                                        if parts[0]:
+                                            p0 = strip_tokens(parts[0])
+                                            if p0:
+                                                step_text += p0
+                                                _emit("token", p0)
+                                        in_think_block[0] = True
+                                        tok = parts[1]
+                                    if in_think_block[0]:
+                                        if "</think>" in tok:
+                                            t_parts = tok.split("</think>", 1)
+                                            if t_parts[0]:
+                                                _emit("think", t_parts[0])
+                                            in_think_block[0] = False
+                                            tok = t_parts[1]
+                                        else:
+                                            _emit("think", tok)
+                                            tok = ""
+                                    if tok:
+                                        ended = ("</sstream>" in tok or "</solution>" in tok)
+                                        clean_tok = strip_tokens(tok)
+                                        if clean_tok:
+                                            step_text += clean_tok
+                                            _emit("token", clean_tok)
+                                        if ended:
+                                            break
+                        except Exception:
+                            continue
+                return step_text, True
+        except Exception as ls_exc:
+            print(f"[WARN] llama-server stream unavailable: {ls_exc}; trying Ollama fallback", file=sys.stderr)
+
+        if not streamed_from_llama and not governor_tripped[0]:
+            try:
+                ollama_payload = {
+                    "model": active_model,
+                    "messages": model_messages,
+                    "options": {
+                        "num_gpu": telemetry.get("gpu", {}).get("num_gpu", 0),
+                        "num_thread": user_cfg.get("cpu_threads", 4),
+                        "num_ctx": target_ctx,
+                        "num_batch": 256,
+                        "num_predict": min(target_ctx, 4096),
+                        "repeat_penalty": 1.15,
+                        "repeat_last_n": 64,
+                        "temperature": user_temp,
+                        "stop": stop_sequences,
+                    },
+                    "stream": True,
+                }
+                req = urllib.request.Request(
+                    "http://127.0.0.1:11434/api/chat",
+                    headers={"Content-Type": "application/json"},
+                    data=json.dumps(ollama_payload).encode("utf-8"),
+                )
+                with urllib.request.urlopen(req, timeout=180) as resp:
+                    hb_stop.set()
+                    _emit("status", {"type": "ready", "message": "Inference stream active (fallback)"})
+                    for line in resp:
+                        if governor_tripped[0] or not client_connected[0]:
+                            break
+                        line_s = line.decode("utf-8").strip()
+                        if not line_s:
+                            continue
+                        chunk = json.loads(line_s)
+                        msg = chunk.get("message", {})
+                        reasoning = msg.get("thinking") or ""
+                        if reasoning:
+                            _emit("think", reasoning)
+                        tok = msg.get("content", "")
+                        if tok:
+                            if "<think>" in tok:
+                                parts = tok.split("<think>", 1)
+                                if parts[0]:
+                                    p0 = strip_tokens(parts[0])
+                                    if p0:
+                                        step_text += p0
+                                        _emit("token", p0)
+                                in_think_block[0] = True
+                                tok = parts[1]
+                            if in_think_block[0]:
+                                if "</think>" in tok:
+                                    t_parts = tok.split("</think>", 1)
+                                    if t_parts[0]:
+                                        _emit("think", t_parts[0])
+                                    in_think_block[0] = False
+                                    tok = t_parts[1]
+                                else:
+                                    _emit("think", tok)
+                                    tok = ""
+                            if tok:
+                                ended = ("</sstream>" in tok or "</solution>" in tok)
+                                clean_tok = strip_tokens(tok)
+                                if clean_tok:
+                                    step_text += clean_tok
+                                    _emit("token", clean_tok)
+                                if ended:
+                                    break
+                    return step_text, True
+            except Exception:
+                hb_stop.set()
+                if enrichment.get("derivation_text"):
+                    fallback = enrichment["derivation_text"]
+                    _emit("token", fallback)
+                    step_text += fallback
+                elif enrichment.get("sympy"):
+                    s = enrichment["sympy"]
+                    fallback = (
+                        f"### Exact Closed-Form Symbolic Solution\n\n"
+                        f"**Evaluated AST:** `{s.get('expression')}`\n\n"
+                        f"$$\\mathbf{{{s.get('latex')}}}$$\n\n"
+                        f"**Numerical Approximation:** `{s.get('numeric_approx')}`\n"
+                    )
+                    _emit("token", fallback)
+                    step_text += fallback
+                else:
+                    fallback = (
+                        "No local AI model is currently loaded in memory.\n\n"
+                        "• **Generative STEM:** Open **Models (⌘O)** and download **Jigyassa 2B** (3.42 GB), **Gemma 4 E4B** (5.15 GB), or **Vigyan 7B STEM** (4.47 GB).\n\n"
+                        "• **Built-in CAS:** You can ask any math, calculus, circuit, or physics derivation directly (e.g. *'derive step response for series RLC circuit'* or *'integrate x^2 * exp(-x) from 0 to inf'*) without needing an LLM."
+                    )
+                    _emit("token", fallback)
+                    step_text += fallback
+                return step_text, False
+
+        return step_text, False
+
+    def _extract_tool_calls(self, text: str) -> List[Dict[str, Any]]:
+        calls: List[Dict[str, Any]] = []
+        for t_str in re.findall(r"<tool_call>(.*?)</tool_call>", text or "", re.DOTALL):
             try:
                 t_data = json.loads(t_str.strip())
                 t_name = t_data.get("name")
-                t_args = t_data.get("arguments", {})
-                if t_name == "sympy_eval":
-                    expr = t_args.get("expression", "")
-                    if _SYMPY_ENGINE:
-                        eval_res = _SYMPY_ENGINE.evaluate_expression(expr)
-                        emit_fn("sympy", f"$${eval_res.get('latex', eval_res.get('result'))}$$")
-                        emit_fn("tool_result", {
-                            "tool": "sympy_eval",
-                            "success": True,
-                            "expression": expr,
-                            "result": eval_res.get("result", ""),
-                            "latex": eval_res.get("latex", ""),
-                            "numeric": eval_res.get("numeric_approx", "")
-                        })
-                elif t_name == "plot_function":
-                    expr = t_args.get("expression", "x**2")
-                    x_min = t_args.get("x_min", -10.0)
-                    x_max = t_args.get("x_max", 10.0)
-                    pts = t_args.get("points", 200)
-                    title = t_args.get("title", "")
-                    x_lbl = t_args.get("x_label", "x")
-                    y_lbl = t_args.get("y_label", "y")
-                    plot_res = evaluate_plot(expr, x_min, x_max, pts, title, x_lbl, y_lbl)
-                    emit_fn("tool_result", plot_res)
+                t_args = t_data.get("args")
+                if t_args is None:
+                    t_args = t_data.get("arguments", {})
+                if t_name:
+                    calls.append({
+                        "name": str(t_name),
+                        "args": t_args if isinstance(t_args, dict) else {},
+                    })
             except Exception:
-                pass
+                continue
+        return calls
+
+    def _dispatch_tool_call(
+        self,
+        t_name: str,
+        t_args: Dict[str, Any],
+        step_idx: int,
+        workspace_root: str,
+        emit_fn,
+        emit_approval_cb,
+    ) -> Dict[str, Any]:
+        try:
+            if t_name == "sympy_eval":
+                expr = str(t_args.get("expression", ""))
+                if _SYMPY_ENGINE:
+                    eval_res = _SYMPY_ENGINE.evaluate_expression(expr)
+                    emit_fn("sympy", f"$${eval_res.get('latex', eval_res.get('result'))}$$")
+                    payload = {
+                        "step": step_idx,
+                        "tool": "sympy_eval",
+                        "success": bool(eval_res.get("success", True)),
+                        "expression": expr,
+                        "result": eval_res.get("result", ""),
+                        "latex": eval_res.get("latex", ""),
+                        "numeric": eval_res.get("numeric_approx", ""),
+                    }
+                    emit_fn("tool_result", payload)
+                    return payload
+                res = {"step": step_idx, "tool": "sympy_eval", "success": False, "error": "SymPy engine unavailable"}
+                emit_fn("tool_result", res)
+                return res
+
+            if t_name == "plot_function":
+                expr = str(t_args.get("expression", "x**2"))
+                x_min = t_args.get("x_min", -10.0)
+                x_max = t_args.get("x_max", 10.0)
+                pts = t_args.get("points", 200)
+                title = str(t_args.get("title", ""))
+                x_lbl = str(t_args.get("x_label", "x"))
+                y_lbl = str(t_args.get("y_label", "y"))
+                plot_res = evaluate_plot(expr, x_min, x_max, pts, title, x_lbl, y_lbl)
+                emit_fn("tool_result", {"step": step_idx, "tool": "plot_function", **plot_res})
+                if plot_res.get("success"):
+                    emit_fn("artifact", {
+                        "step": step_idx,
+                        "tool": "plot_function",
+                        "type": "plot",
+                        "title": title or expr,
+                        "data": plot_res,
+                    })
+                return plot_res
+
+            res = agent_tools.execute_tool(
+                name=t_name,
+                args=t_args,
+                workspace_root=workspace_root,
+                emit_approval_cb=emit_approval_cb,
+            )
+            emit_fn("tool_result", {"step": step_idx, "tool": t_name, **res})
+            for art in res.get("artifacts") or []:
+                if isinstance(art, dict):
+                    emit_fn("artifact", {"step": step_idx, "tool": t_name, **art})
+            return res
+        except Exception as exc:
+            err_res = {"step": step_idx, "tool": t_name, "success": False, "error": str(exc)}
+            emit_fn("tool_result", err_res)
+            return err_res
+
+    def _parse_and_execute_tools(self, text: str, emit_fn):
+        for tc in self._extract_tool_calls(text):
+            self._dispatch_tool_call(
+                t_name=tc["name"],
+                t_args=tc["args"],
+                step_idx=1,
+                workspace_root=os.getcwd(),
+                emit_fn=emit_fn,
+                emit_approval_cb=None,
+            )
 def start_neuro_symbolic_bridge_server(port: int = 8085) -> Optional[int]:
     """Start embedded Neuro-Symbolic HTTP server on port 8085 (hunting up to port+20)."""
     for candidate_port in range(port, port + 20):
         try:
             server = ThreadingHTTPServer(("127.0.0.1", candidate_port), _NeuroSymbolicHTTPHandler)
+            server.daemon_threads = True
+            server.allow_reuse_address = True
             t = threading.Thread(target=server.serve_forever, daemon=True)
             t.start()
             return candidate_port

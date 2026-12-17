@@ -98,13 +98,14 @@
   // Offline fallback matching backend 3-model 4-bit catalog exactly
   const FALLBACK_CARDS: Omit<CuratedCard, "isInstalled" | "isActive" | "downloadInfo">[] = [
     {
-      key: "gemma:e2b",
-      title: "Gemma 4 E2B (4-Bit QAT)",
-      subtitle: "Fastest everyday STEM, multimodal vision, and math for 8 GB laptops.",
-      sizeFormatted: "3.35 GB",
+      key: "jigyassa:2b",
+      title: "Jigyassa 2B (4-Bit)",
+      subtitle: "Fastest everyday STEM & symbolic CAS tuned for 8 GB laptops.",
+      sizeFormatted: "3.42 GB",
       ramRequiredGb: 4.0,
-      filename: "gemma-4-E2B_q4_0-it.gguf",
-      licenseLabel: "Apache 2.0",
+      filename: "jigyasaya-2b-Q4_K_M.gguf",
+      licenseLabel: "ExperimentLab",
+      isPersonal: true,
       category: "fast",
     },
     {

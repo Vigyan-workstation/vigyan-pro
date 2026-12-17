@@ -385,7 +385,7 @@ class TestLlamaServerSupervisor(unittest.TestCase):
         from model_store import DEFAULT_CONFIG
 
         self.assertEqual(DEFAULT_CONFIG.get("model_load_mode"), "on_demand")
-        self.assertEqual(DEFAULT_CONFIG.get("idle_unload_minutes"), 10)
+        self.assertEqual(DEFAULT_CONFIG.get("idle_unload_minutes"), 5)
 
         sup = self._track(
             LlamaServerSupervisor(

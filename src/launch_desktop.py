@@ -163,10 +163,12 @@ except ImportError:
 
 
 _init_cfg = load_user_config()
+_init_idle_min = float(_init_cfg.get("idle_unload_minutes", 5))
 LLAMA_SUPERVISOR = LlamaServerSupervisor(
     port=find_available_port(8086),
     threads=_init_cfg.get("cpu_threads"),
-    ctx_size=_init_cfg.get("context_window")
+    ctx_size=_init_cfg.get("context_window"),
+    idle_timeout_sec=0.0 if _init_idle_min <= 0 else _init_idle_min * 60.0,
 )
 _rt.LLAMA_SUPERVISOR = LLAMA_SUPERVISOR  # late-bound singleton for split modules
 
@@ -246,7 +248,11 @@ def _watch_llama_server() -> bool:
         def _run_check():
             try:
                 LLAMA_SUPERVISOR.check()
-                LLAMA_SUPERVISOR.check_idle_unload()
+                cfg = load_user_config()
+                idle_min = float(cfg.get("idle_unload_minutes", 5))
+                LLAMA_SUPERVISOR.check_idle_unload(
+                    idle_timeout_sec=0.0 if idle_min <= 0 else idle_min * 60.0
+                )
             finally:
                 _watch_lock.release()
         threading.Thread(target=_run_check, daemon=True).start()

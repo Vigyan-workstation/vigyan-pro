@@ -26,18 +26,34 @@ html, body {
   overflow: hidden;
 }
 
-/* ─── Hide all scrollbars visually (keep functionality) */
+/* ─── Subtle 6px Swiss Metrology Scrollbars ─────────── */
 * {
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
 *::-webkit-scrollbar {
-  display: none;
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 9999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--text-3);
 }
 
 /* ─── Text selection ───────────────────────────────── */
 ::selection {
-  background: rgba(249, 115, 22, 0.30);
-  color: #ffffff;
+  background: rgba(232, 185, 84, 0.28);
+  color: var(--text);
+}
+[data-theme="light"] ::selection {
+  background: rgba(168, 73, 16, 0.20);
+  color: var(--text);
 }
 
 /* ─── KaTeX Fonts (loaded from local vendor if bundled) */
@@ -57,61 +73,71 @@ textarea {
   -webkit-app-region: no-drag;
 }
 
-/* ─── Industrial Warm Amber-Orange & Obsidian Design Tokens ────── */
+/* ─── ExperimentLab Forensic Lab / Swiss Metrology Design Tokens ────── */
 :root, [data-theme="dark"] {
-  --bg:      #09090B;
-  --surface: #121215;
-  --surface-bubble: #141418;
-  --surface-bubble-user: #18181C;
-  --surface-card: #18181B;
-  --line:    rgba(255,255,255,.08);
-  --line-2:  rgba(255,255,255,.04);
-  --text:    #F4F4F5;
-  --text-2:  #A1A1AA;
-  --text-3:  #71717A;
-  --accent:  #F97316;
-  --ok:      #F97316;
-  --warn:    #F59E0B;
-  --err:     #EF4444;
-  --font:    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --mono:    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-  --t:       130ms cubic-bezier(.2,0,0,1);
-  --r:       6px;
+  --bg:            #181412; /* Smoked Espresso */
+  --surface:       #211C19;
+  --surface-bubble:#211C19;
+  --surface-bubble-user: #27211D;
+  --surface-card:  #27211D;
+  --line:          #2C2522;
+  --line-2:        rgba(250, 249, 246, 0.06);
+  --text:          #FAF9F6;
+  --text-2:        #A8A29E;
+  --text-3:        #78716C;
+  --accent:        #E8B954; /* Gold */
+  --accent-copper: #A84910;
+  --ok:            #3FB950;
+  --warn:          #E8B954;
+  --err:           #EF4444;
+  --font-serif:    "New York", "Instrument Serif", Georgia, serif;
+  --font-display:  -apple-system, BlinkMacSystemFont, "SF Pro Display", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font:          -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --mono:          "SF Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --glass-bg:      rgba(250, 249, 246, 0.80);
+  --glass-border:  rgba(17, 22, 20, 0.08);
+  --t:             150ms cubic-bezier(.2,0,0,1);
+  --r:             8px;
   --spring-bounce: cubic-bezier(0.175, 0.885, 0.32, 1.15);
   --spring-smooth: cubic-bezier(0.2, 0, 0, 1);
   --spring-tight:  cubic-bezier(0.16, 1, 0.3, 1);
 
   /* Layout compatibility aliases */
   --guide-color: var(--line);
-  --guide-active: rgba(249, 115, 22, 0.40);
+  --guide-active: rgba(232, 185, 84, 0.40);
 }
 
 [data-theme="light"] {
-  --bg:      #FAFAF9;
-  --surface: #FFFFFF;
-  --surface-bubble: #FFFFFF;
-  --surface-bubble-user: #F4F4F5;
-  --surface-card: #F4F4F5;
-  --line:    rgba(0,0,0,.08);
-  --line-2:  rgba(0,0,0,.04);
-  --text:    #18181B;
-  --text-2:  #52525B;
-  --text-3:  #A1A1AA;
-  --accent:  #EA580C;
-  --ok:      #EA580C;
-  --warn:    #D97706;
-  --err:     #DC2626;
-  --font:    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --mono:    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-  --t:       130ms cubic-bezier(.2,0,0,1);
-  --r:       6px;
+  --bg:            #F2EFE9; /* Sandstone */
+  --surface:       #FAF9F6; /* Bone */
+  --surface-bubble:#FAF9F6;
+  --surface-bubble-user: #EAE5DC;
+  --surface-card:  #EAE5DC;
+  --line:          #D8D3C8;
+  --line-2:        rgba(17, 22, 20, 0.06);
+  --text:          #111614;
+  --text-2:        #5B635F;
+  --text-3:        #7D8580;
+  --accent:        #A84910; /* Copper */
+  --accent-copper: #A84910;
+  --ok:            #15803D;
+  --warn:          #B45309;
+  --err:           #DC2626;
+  --font-serif:    "New York", "Instrument Serif", Georgia, serif;
+  --font-display:  -apple-system, BlinkMacSystemFont, "SF Pro Display", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font:          -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --mono:          "SF Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --glass-bg:      rgba(250, 249, 246, 0.80);
+  --glass-border:  rgba(17, 22, 20, 0.08);
+  --t:             150ms cubic-bezier(.2,0,0,1);
+  --r:             8px;
   --spring-bounce: cubic-bezier(0.175, 0.885, 0.32, 1.15);
   --spring-smooth: cubic-bezier(0.2, 0, 0, 1);
   --spring-tight:  cubic-bezier(0.16, 1, 0.3, 1);
 
   /* Layout compatibility aliases */
   --guide-color: var(--line);
-  --guide-active: rgba(234, 88, 12, 0.40);
+  --guide-active: rgba(168, 73, 16, 0.40);
 }
 
 @keyframes springCardIn {
@@ -237,11 +263,29 @@ textarea {
   border-color: var(--guide-active);
 }
 
-/* Technical micro-badge */
+/* Technical micro-badge & Swiss Metrology typography helpers */
 .tech-badge {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+.font-serif-display {
+  font-family: var(--font-serif);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 
 /* KaTeX mathematical typography enhancements */

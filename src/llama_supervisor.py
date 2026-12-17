@@ -507,7 +507,7 @@ class LlamaServerSupervisor:
         stop_timeout: float = 5.0,
         die_with_parent: bool = True,
         max_restarts: int = 3,
-        idle_timeout_sec: float = 600.0,
+        idle_timeout_sec: float = 300.0,
         extra_env: Optional[dict[str, str]] = None,
         extra_args: Optional[Sequence[str]] = None,
     ) -> None:
@@ -542,7 +542,8 @@ class LlamaServerSupervisor:
         self._extra_args = list(extra_args) if extra_args else []
 
         self._restarts = 0
-        self._idle_timeout_sec = max(60.0, float(idle_timeout_sec))
+        raw_idle = float(idle_timeout_sec)
+        self._idle_timeout_sec = 0.0 if raw_idle <= 0 else raw_idle
         self._last_activity = time.monotonic()
         self._job: Optional[int] = None  # Windows Job Object handle
         self._process: Optional[subprocess.Popen[bytes]] = None
@@ -612,14 +613,48 @@ class LlamaServerSupervisor:
             "--parallel", "1",
             "--cache-type-k", "q8_0",
             "--cache-type-v", "q8_0",
+            "--flash-attn", "auto",
             "--host", str(self._host),
             "--port", str(self._port),
         ]
-        model_base = os.path.basename(str(model)).lower()
-        is_gemma4 = "gemma-4" in model_base or "gemma4" in model_base
+        model_filename = os.path.basename(str(model))
+        model_base = model_filename.lower()
+        catalog_entry = None
+        template_name = None
+        try:
+            from model_store import MODELS_CATALOG
+            catalog_entry = MODELS_CATALOG.get(model_filename) or MODELS_CATALOG.get(model_base)
+            if not catalog_entry:
+                for k, v in MODELS_CATALOG.items():
+                    if k.lower() == model_base:
+                        catalog_entry = v
+                        break
+            if catalog_entry:
+                template_name = catalog_entry.get("template")
+        except Exception:
+            pass
+
+        if template_name is not None:
+            is_gemma4 = (template_name == "gemma4")
+        else:
+            is_gemma4 = "gemma-4" in model_base or "gemma4" in model_base or "jigyasaya" in model_base or "jigyassa" in model_base
+
         if not is_gemma4:
             # Non-Gemma4 legacy/custom models use explicit ChatML fallback unless Jinja is desired
             cmd.extend(["--no-jinja", "--chat-template", "chatml"])
+
+        # Conditional --mlock for fast prompt loading when host has >= 4 GB headroom above model RAM
+        try:
+            if catalog_entry and catalog_entry.get("ram_required_gb"):
+                ram_req = float(catalog_entry["ram_required_gb"])
+            elif os.path.isfile(str(model)):
+                ram_req = self._catalog_ram_required(str(model), os.path.getsize(str(model)) / (1024 ** 3))
+            else:
+                ram_req = 4.0
+            if get_available_memory_gb() >= ram_req + 4.0:
+                cmd.append("--mlock")
+        except Exception:
+            pass
         if self._ngl > 0:
             cmd.extend(["--n-gpu-layers", str(self._ngl)])
 

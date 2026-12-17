@@ -25,24 +25,24 @@ import runtime
 
 # ---- Sovereign production model registry (v6.0.0) ----
 # Curated 3-Model 4-Bit Sovereign Fleet (Good / Better / Best):
-# 1. Gemma 4 E2B (4-bit QAT) — Ultra-Light Daily STEM (3.35 GB)
+# 1. Jigyassa 2B (4-bit Q4_K_M) — Ultra-Light Daily STEM (3.42 GB)
 # 2. Gemma 4 E4B (4-bit QAT) — Daily Engineering & Multimodal (5.15 GB)
 # 3. Vigyan 7B STEM (4-bit Q4_K_M) — Sovereign Doctoral Flagship (4.47 GB)
 SOVEREIGN_PRODUCTION_MODELS = [
     {
-        "id": "gemma-4-e2b",
-        "name": "Gemma 4 E2B (4-Bit)",
-        "tag": "gemma:e2b",
-        "short_label": "Gemma E2B",
-        "filename": "gemma-4-E2B_q4_0-it.gguf",
-        "dest_filename": "gemma-4-E2B_q4_0-it.gguf",
-        "size_bytes": 3349516256,
-        "size_formatted": "3.35 GB",
+        "id": "jigyassa-2b",
+        "name": "Jigyassa 2B (4-Bit)",
+        "tag": "jigyassa:2b",
+        "short_label": "Jigyassa 2B",
+        "filename": "jigyasaya-2b-Q4_K_M.gguf",
+        "dest_filename": "jigyasaya-2b-Q4_K_M.gguf",
+        "size_bytes": 3416114240,
+        "size_formatted": "3.42 GB",
         "ram_required_gb": 4.0,
         "ctx_size": 32768,
         "domain": "Ultra-Fast Low-RAM STEM, Calculus & Exact Symbolic CAS",
-        "hf_url": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/main/gemma-4-E2B_q4_0-it.gguf?download=true",
-        "hf_repo": "google/gemma-4-E2B-it-qat-q4_0-gguf",
+        "hf_url": "https://huggingface.co/shreyansh12183/jigyasaya-2b-gguf/resolve/main/jigyasaya-2b-Q4_K_M.gguf?download=true",
+        "hf_repo": "shreyansh12183/jigyasaya-2b-gguf",
         "license": "apache-2.0",
         "license_label": "Apache 2.0",
         "template": "gemma4",
@@ -121,15 +121,16 @@ def get_hf_auth_token() -> Optional[str]:
     except Exception:
         pass
 
-    token_path = os.path.expanduser("~/.cache/huggingface/token")
-    if os.path.isfile(token_path):
-        try:
-            with open(token_path, "r", encoding="utf-8") as f:
-                content = f.read().strip()
-                if content:
-                    return content
-        except Exception:
-            pass
+    for raw_path in ("~/.cache/huggingface/token", "~/.huggingface/token"):
+        token_path = os.path.expanduser(raw_path)
+        if os.path.isfile(token_path):
+            try:
+                with open(token_path, "r", encoding="utf-8") as f:
+                    content = f.read().strip()
+                    if content:
+                        return content
+            except Exception:
+                pass
 
     return None
 # ==============================================================================
@@ -161,18 +162,19 @@ def _build_model_candidates(filename: str) -> List[str]:
             cands.append(p)
     return cands
 ALLOWED_SOVEREIGN_MODELS = {
-    "gemma-4-E2B_q4_0-it.gguf",              # Gemma 4 E2B (4-Bit)
+    "jigyasaya-2b-Q4_K_M.gguf",              # Jigyassa 2B (4-Bit)
     "gemma-4-E4B_q4_0-it.gguf",              # Gemma 4 E4B (4-Bit)
     "vigyan-7b-stem-q4_k_m.gguf",            # Vigyan Gen 4 STEM (7B)
 }
 MODELS_CATALOG = {
-    # 0. Gemma 4 E2B (Ultra-Light 4-bit)
-    "gemma:e2b": SOVEREIGN_PRODUCTION_MODELS[0],
-    "gemma:2b": SOVEREIGN_PRODUCTION_MODELS[0],
-    "e2b": SOVEREIGN_PRODUCTION_MODELS[0],
+    # 0. Jigyassa 2B (Ultra-Light 4-bit)
+    "jigyassa:2b": SOVEREIGN_PRODUCTION_MODELS[0],
+    "jigyassa-2b": SOVEREIGN_PRODUCTION_MODELS[0],
+    "jigyassa": SOVEREIGN_PRODUCTION_MODELS[0],
     "2b": SOVEREIGN_PRODUCTION_MODELS[0],
-    "gemma-4-e2b": SOVEREIGN_PRODUCTION_MODELS[0],
-    "gemma-4-E2B_q4_0-it.gguf": SOVEREIGN_PRODUCTION_MODELS[0],
+    "jigyasaya:2b": SOVEREIGN_PRODUCTION_MODELS[0],
+    "jigyasaya-2b": SOVEREIGN_PRODUCTION_MODELS[0],
+    "jigyasaya-2b-Q4_K_M.gguf": SOVEREIGN_PRODUCTION_MODELS[0],
 
     # 1. Gemma 4 E4B (Daily STEM 4-bit)
     "gemma:e4b": SOVEREIGN_PRODUCTION_MODELS[1],
@@ -249,7 +251,7 @@ class ModelDownloadManager:
                 if req_ram > total_ram_gb * 0.90:
                     return {
                         "success": False,
-                        "error": f"Requires {req_ram:.1f} GB RAM (system has {total_ram_gb:.1f} GB). Choose Gemma 4 E2B instead.",
+                        "error": f"Requires {req_ram:.1f} GB RAM (system has {total_ram_gb:.1f} GB). Choose Jigyassa 2B instead.",
                     }
             except Exception:
                 pass
@@ -789,7 +791,7 @@ def get_models_catalog(force_refresh: bool = False) -> Dict[str, Any]:
             })
 
     installed_count = sum(1 for m in result_models if m.get("is_installed"))
-    rec_model = "gemma-4-E2B_q4_0-it.gguf" if total_ram <= 8.5 else "gemma-4-E4B_q4_0-it.gguf"
+    rec_model = "jigyasaya-2b-Q4_K_M.gguf" if total_ram <= 8.5 else "gemma-4-E4B_q4_0-it.gguf"
 
     legacy_catalog = {
         m.get("tag", m["filename"]): {
@@ -829,7 +831,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "auto_open_canvas": True,
     "hf_token": "",
     "model_load_mode": "on_demand",
-    "idle_unload_minutes": 10,
+    "idle_unload_minutes": 5,
 }
 
 

@@ -2,7 +2,7 @@
   // App.svelte — Root ExperimentLab Frame (v5.0.8)
   // 3-column grid: Session_Rail (220px) | Chat_View (flex-1) | Receipt_Inspector (264px, collapsible)
   // 100% Offline, Zero Cloud Egress, Air-Gapped STEM Workstation.
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import Chat from "./components/Chat.svelte";
   import SettingsPanel from "./components/SettingsPanel.svelte";
   import ModelsDrawer, { type DownloadInfo } from "./components/ModelsDrawer.svelte";
@@ -25,13 +25,14 @@
   let activeModelName = $state<string>("");
   let fontSize = $state<"sm" | "md" | "lg">("md");
   let inspectedReceipt = $state<ReceiptMeta | null>(null);
-  let recommendedLabel = $state<string>("Gemma 4 E2B (3.35 GB)");
+  let recommendedLabel = $state<string>("Jigyassa 2B (3.42 GB)");
   let catalogModels = $state<any[]>([]);
   let swappingModel = $state<string | null>(null);
   let llamaLoaded = $state(false);
+  let sidebarOpen = $state(true);
 
-  // Theme state: "dark" (Pitch-Black Obsidian) | "light" (Academic Paper)
-  let theme = $state<"dark" | "light">((typeof window !== "undefined" && (localStorage.getItem("vigyan_theme") as "dark" | "light")) || "dark");
+  // Theme state: "light" (Warm Sandstone/Bone default) | "dark" (Smoked Espresso)
+  let theme = $state<"dark" | "light">((typeof window !== "undefined" && (localStorage.getItem("vigyan_theme") as "dark" | "light")) || "light");
 
   function toggleTheme() {
     theme = theme === "dark" ? "light" : "dark";
@@ -176,6 +177,7 @@
       sympyResidual: msg.receiptMeta?.residual,
       verified: msg.receiptStatus === "verified",
       receiptStatus: (msg.receiptStatus as any) || "unverified",
+      receiptMeta: msg.receiptMeta,
       createdAt: Date.now(),
     });
   }
@@ -215,10 +217,12 @@
       if (res.ok) llamaLoaded = false;
     } catch {}
   }
-  // Keep the session rail in sync with the live message array.
+  // Keep the session rail in sync with the live message array without triggering reactive loops.
   $effect(() => {
-    if (chatStore.messages.length > 0 && sessionId) {
-      sessionStore.recordSession(sessionId, chatStore.messages);
+    const msgs = chatStore.messages;
+    const sid = sessionId;
+    if (msgs.length > 0 && sid) {
+      untrack(() => sessionStore.recordSession(sid, msgs));
     }
   });
 
@@ -234,15 +238,18 @@
 
     const handleGlobalKeydown = (e: KeyboardEvent) => {
       const isMeta = e.metaKey || e.ctrlKey;
-      if (isMeta && (e.key === "=" || e.key === "+")) {
+      if (isMeta && (e.key === "=" || e.key === "+" || e.code === "Equal" || e.code === "NumpadAdd")) {
         e.preventDefault();
         changeZoom(0.1);
-      } else if (isMeta && (e.key === "-" || e.key === "_")) {
+      } else if (isMeta && (e.key === "-" || e.key === "_" || e.code === "Minus" || e.code === "NumpadSubtract")) {
         e.preventDefault();
         changeZoom(-0.1);
-      } else if (isMeta && e.key === "0") {
+      } else if (isMeta && (e.key === "0" || e.code === "Digit0" || e.code === "Numpad0")) {
         e.preventDefault();
         resetZoom();
+      } else if (isMeta && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        sidebarOpen = !sidebarOpen;
       } else if (isMeta && e.key === "1") {
         e.preventDefault();
         activeView = "workbench";
@@ -280,7 +287,14 @@
         if (artifactStore.activeArtifact) artifactStore.closeArtifact();
       }
     };
-    window.addEventListener("keydown", handleGlobalKeydown);
+    const handleWheelZoom = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        changeZoom(e.deltaY < 0 ? 0.1 : -0.1);
+      }
+    };
+    window.addEventListener("keydown", handleGlobalKeydown, { capture: true });
+    window.addEventListener("wheel", handleWheelZoom, { passive: false });
 
     const check = async () => {
       await checkOllamaStatus();
@@ -327,39 +341,85 @@
     const interval = setInterval(check, 4_000);
     return () => {
       clearInterval(interval);
-      window.removeEventListener("keydown", handleGlobalKeydown);
+      window.removeEventListener("keydown", handleGlobalKeydown, { capture: true });
+      window.removeEventListener("wheel", handleWheelZoom);
     };
   });
 
+  const CORE_MODELS = [
+    { tag: "jigyassa:2b", filename: "jigyasaya-2b-Q4_K_M.gguf", name: "Jigyassa 2B", size_formatted: "1.6 GB" },
+    { tag: "gemma:e4b", filename: "gemma-4-E4B-it-Q4_K_M.gguf", name: "Gemma E4B (Vision)", size_formatted: "4.9 GB" },
+    { tag: "vigyan:7b", filename: "vigyan-7b-Q4_K_M.gguf", name: "Vigyan 7B", size_formatted: "4.7 GB" },
+  ];
+
+  const selectorModels = $derived.by(() => {
+    const merged: any[] = [...catalogModels];
+    for (const core of CORE_MODELS) {
+      const exists = merged.some(
+        (m) =>
+          m.tag === core.tag ||
+          m.id === core.tag ||
+          (m.filename && m.filename.toLowerCase().includes(core.tag.split(":")[0]))
+      );
+      if (!exists) {
+        merged.push({ ...core, is_installed: true, is_active: false });
+      }
+    }
+    return merged;
+  });
+
   function formatModelPill(name: string): string {
-    if (!name) return installedCount === 0 ? "No Engine" : "Gemma 4 E2B";
+    if (!name) return installedCount === 0 ? "No Engine" : "Jigyassa 2B";
     const low = name.toLowerCase();
-    if (low.includes("e2b") || low.includes("2b")) return "Gemma 4 E2B";
-    if (low.includes("e4b") || low.includes("4b")) return "Gemma 4 E4B";
+    if (low.includes("jigyassa") || low.includes("jigyasaya")) return "Jigyassa 2B";
+    if (low.includes("e4b") || low.includes("4b")) return "Gemma E4B (Vision)";
     if (low.includes("vigyan") || low.includes("7b")) return "Vigyan 7B";
+    if (low.includes("e2b") || low.includes("2b")) return "Gemma 4 E2B";
     return name.replace(".gguf", "");
   }
 </script>
 
 <div
-  class="h-screen w-screen bg-[var(--bg)] text-[var(--text)] overflow-hidden font-sans"
-  style="zoom: {zoomLevel}; display: grid; grid-template-rows: 44px 1fr; grid-template-columns: 260px minmax(0, 1fr);"
+  class="bg-[var(--bg)] text-[var(--text)] overflow-hidden font-sans transition-[grid-template-columns] duration-150"
+  style="zoom: {zoomLevel}; width: calc(100vw / {zoomLevel}); height: calc(100vh / {zoomLevel}); display: grid; grid-template-rows: 44px 1fr; grid-template-columns: {sidebarOpen ? '220px' : '0px'} minmax(0, 1fr);"
 >
 
   <!-- Transient Zoom Level HUD -->
   {#if showZoomHud}
-    <div class="zoom-hud">
-      Zoom: {Math.round(zoomLevel * 100)}%
-    </div>
+    <button
+      type="button"
+      onclick={resetZoom}
+      class="zoom-hud cursor-pointer"
+      title="Click or press Ctrl+0 to reset zoom"
+    >
+      {Math.round(zoomLevel * 100)}%
+    </button>
   {/if}
 
-  <!-- Minimal Hardware Titlebar: 44px Clean Bar -->
-  <header class="h-[44px] flex items-center justify-between px-5 border-b border-[var(--line)] bg-[var(--surface)] select-none text-[13px] font-mono relative z-30" style="grid-column: 1 / -1;">
+  <!-- Minimal Apple-Style Titlebar: 44px Frosted Bar -->
+  <header class="h-[44px] flex items-center justify-between px-4 border-b border-[var(--line)] bg-[var(--surface)]/85 backdrop-blur-md select-none text-[13px] relative z-30" style="grid-column: 1 / -1;">
 
-    <!-- Left: Minimal Brand with Warm Amber Dot -->
+    <!-- Left: Sidebar Toggle + Minimal Brand Mark -->
     <div class="flex items-center gap-2.5">
-      <span class="text-[15px] font-semibold tracking-tight text-[var(--text)] font-sans">Vigyan Pro <span class="text-[11px] font-mono text-[var(--text-3)] font-normal">v6.0</span></span>
-      <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" title="Local Engine Ready"></span>
+      <button
+        type="button"
+        onclick={() => (sidebarOpen = !sidebarOpen)}
+        class="w-7 h-7 flex items-center justify-center rounded-[var(--r)] text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--line-2)] transition-colors cursor-pointer"
+        title="Toggle sidebar (⌘B)"
+        aria-label="Toggle sidebar"
+      >
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <line x1="9" y1="4" x2="9" y2="20" />
+        </svg>
+      </button>
+      <div class="flex items-center gap-2" title="Vigyan Pro · ExperimentLab">
+        <svg class="w-4 h-4 text-[var(--accent)] shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M7 17V7h3.5M17 7v10h-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" />
+          <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+        </svg>
+        <span class="text-[14px] font-semibold tracking-tight text-[var(--text)] font-display">Vigyan</span>
+      </div>
     </div>
 
     <!-- Center: Sleek Single-Pill Active Model Switcher -->
@@ -374,7 +434,7 @@
           <span>Loading {formatModelPill(swappingModel)}…</span>
         {:else}
           <span class="w-1.5 h-1.5 rounded-full {llamaLoaded ? 'bg-[var(--accent)]' : 'bg-[var(--text-3)]/50'}"></span>
-          <span>{formatModelPill(activeModelName)}</span>
+          <span>{formatModelPill(activeModelName || model)}</span>
           <span class="text-[10px] text-[var(--text-3)]">▾</span>
         {/if}
       </button>
@@ -385,22 +445,31 @@
           onclick={() => (modelMenuOpen = false)}
           class="fixed inset-0 z-30"
         ></div>
-        <div class="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 w-72 rounded-[var(--r)] bg-[var(--surface)] border border-[var(--line)] shadow-xl z-40 py-1.5 text-[13px] font-mono">
-          {#each catalogModels as m (m.filename)}
-            {@const isAct = m.is_active || m.filename === activeModelName}
+        <div class="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 w-76 rounded-[var(--r)] bg-[var(--surface)] border border-[var(--line)] shadow-xl z-40 py-1.5 text-[13px] font-mono">
+          {#each selectorModels as m (m.filename || m.tag)}
+            {@const targetId = m.tag || m.filename}
+            {@const isAct = m.is_active || m.filename === activeModelName || m.tag === model || m.filename === model}
             <button
               type="button"
               onclick={() => {
-                if (m.is_installed) quickSwapModel(m.filename);
-                else {
+                if (m.is_installed) {
+                  model = targetId;
+                  if (m.filename) quickSwapModel(m.filename);
+                  else modelMenuOpen = false;
+                } else {
                   modelMenuOpen = false;
                   modelsOpen = true;
                 }
               }}
               class="w-full px-3.5 py-2 text-left flex items-center justify-between hover:bg-[var(--line-2)] transition-colors cursor-pointer"
             >
-              <span class="truncate {isAct ? 'text-[var(--text)] font-semibold' : 'text-[var(--text-2)]'}">{m.name}</span>
-              <span class="text-[11px] shrink-0 ml-2 {isAct ? 'text-[var(--accent)]' : m.is_installed ? 'text-[var(--ok)]' : 'text-[var(--text-3)]'}">
+              <div class="min-w-0 flex flex-col">
+                <span class="truncate {isAct ? 'text-[var(--text)] font-semibold' : 'text-[var(--text-2)]'}">{m.name}</span>
+                {#if m.tag}
+                  <span class="text-[10px] text-[var(--text-3)]">{m.tag}</span>
+                {/if}
+              </div>
+              <span class="text-[11px] shrink-0 ml-2 tabular-nums {isAct ? 'text-[var(--accent)]' : m.is_installed ? 'text-[var(--ok)]' : 'text-[var(--text-3)]'}">
                 {isAct ? "Active" : m.is_installed ? "Use" : m.size_formatted}
               </span>
             </button>
@@ -453,21 +522,23 @@
   </header>
 
   <!-- Main: Unified Centered Reading & STEM Proof Container (Supports Split Artifact Studio) -->
-  <!-- Left: Session_Rail (220px, grid row 2, column 1) -->
-  <div class="h-full min-h-0 overflow-hidden">
-    <ChatHistory
-      activeSessionId={sessionId}
-      {activeView}
-      onSelectView={(v) => (activeView = v)}
-      onSelectSession={(id) => {
-        activeView = "workbench";
-        restoreSession(id);
-      }}
-      onNewChat={() => {
-        activeView = "workbench";
-        newChat();
-      }}
-    />
+  <!-- Left: Collapsible Session_Rail (220px, grid row 2, column 1) -->
+  <div class="h-full min-h-0 overflow-hidden {sidebarOpen ? 'border-r border-[var(--line)]' : ''}">
+    {#if sidebarOpen}
+      <ChatHistory
+        activeSessionId={sessionId}
+        {activeView}
+        onSelectView={(v) => (activeView = v)}
+        onSelectSession={(id) => {
+          activeView = "workbench";
+          restoreSession(id);
+        }}
+        onNewChat={() => {
+          activeView = "workbench";
+          newChat();
+        }}
+      />
+    {/if}
   </div>
 
   <!-- Center: Main Workspace (grid row 2, column 2) -->

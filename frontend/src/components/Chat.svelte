@@ -2,10 +2,12 @@
   // Chat.svelte — Sovereign Centered Reading Workspace with Floating Bottom Input
   // Obsidian Titanium monochrome styling for focused scientific derivation.
   import { onMount } from "svelte";
-  import { streamChat, DEFAULT_MODEL, stripTokens, getAgentHost, getVigyanToken } from "../lib/ollama";
+  import { DEFAULT_MODEL, stripTokens, getAgentHost, getVigyanToken, type ToolResult } from "../lib/ollama";
+  import { compressContext, isCompressionEnabled } from "../lib/compression";
   import { chatStore, type ReceiptMeta } from "../lib/chatStore.svelte";
+  import { artifactStore } from "../lib/artifactStore.svelte";
   import ThinkingBlock from "./ThinkingBlock.svelte";
-  import MessageBubble from "./MessageBubble.svelte";
+  import MessageBubble, { type AgentStepItem, type PendingApproval } from "./MessageBubble.svelte";
   import DockedActionBar from "./DockedActionBar.svelte";
 
   interface Props {
@@ -33,7 +35,7 @@
     model,
     fontSize = "md",
     installedCount = 1,
-    recommendedLabel = "Gemma 4 E2B (3.35 GB)",
+    recommendedLabel = "Jigyassa 2B (3.42 GB)",
     activeDownload = null,
     onStartDownload,
     onOpenModels,
@@ -51,6 +53,9 @@
   let scrollEl: HTMLElement | null = null;
   let textareaEl: HTMLTextAreaElement | null = $state(null);
   let isInputFocused = $state(false);
+  let stepsByMsg = $state<Record<string, AgentStepItem[]>>({});
+  let approvalsByMsg = $state<Record<string, PendingApproval[]>>({});
+  let verificationByMsg = $state<Record<string, any>>({});
   const isMac = typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform || "");
 
   let scrollRafId: number | null = null;
@@ -234,6 +239,39 @@
     }
   }
 
+  async function handleApproveTool(msgId: string, approvalId: string, approved: boolean) {
+    const list = approvalsByMsg[msgId] || [];
+    const target = list.find((a) => a.approval_id === approvalId);
+    if (target) target.status = "submitting";
+
+    try {
+      const host = getAgentHost();
+      const token = getVigyanToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["X-Vigyan-Token"] = token;
+
+      const res = await fetch(`${host}/api/agent/approve`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ approval_id: approvalId, approved }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (target) target.status = approved ? "approved" : "denied";
+
+      const steps = stepsByMsg[msgId] || [];
+      const waitingStep = [...steps].reverse().find((s) => s.status === "waiting");
+      if (waitingStep) {
+        waitingStep.status = approved ? "done" : "error";
+        waitingStep.detail = approved ? "Approved by user" : "Denied by user";
+      }
+    } catch (e: any) {
+      if (target) {
+        target.status = "error";
+        target.error = e?.message || "Failed to submit approval";
+      }
+    }
+  }
+
   async function send(text: string) {
     const trimmed = text.trim();
     const attached = pendingAttachment;
@@ -269,6 +307,8 @@
       streaming: true,
       toolResults: [],
     });
+    stepsByMsg[assistantId] = [];
+    approvalsByMsg[assistantId] = [];
 
     userScrolledUp = false;
     scrollToBottom(true);
@@ -301,66 +341,290 @@
         }
       : undefined;
 
-    await streamChat(
-      [...history, userMsgObj],
-      targetModel,
-      (chunk) => {
-        const idx = chatStore.messages.findIndex((m) => m.id === assistantId);
-        if (idx === -1) return;
+    let payloadMessages = [...history, userMsgObj];
+    if (isCompressionEnabled() && payloadMessages.length > 6) {
+      const { compressed } = compressContext(payloadMessages, 4);
+      payloadMessages = compressed as any;
+    }
 
-        if (chunk.type === "thinking") {
-          chatStore.messages[idx].thinking += chunk.text;
+    let userCtx = 4096;
+    try {
+      userCtx = parseInt(localStorage.getItem("vigyan_context_budget") || "4096", 10);
+    } catch {}
+
+    const handleSseEvent = (eventName: string, parsed: any) => {
+      const idx = chatStore.messages.findIndex((m) => m.id === assistantId);
+      if (idx === -1) return;
+
+      if (eventName === "think") {
+        chatStore.messages[idx].thinking += typeof parsed === "string" ? parsed : JSON.stringify(parsed);
+        scrollToBottom();
+      } else if (eventName === "tier_downgrade") {
+        if (parsed?.reason) {
+          chatStore.messages[idx].thinking += `[Model Router]: ${parsed.reason}\n`;
+        }
+      } else if (eventName === "ram_governor_trip") {
+        if (parsed?.ram_percent) {
+          chatStore.messages[idx].thinking += `[RAM Governor]: Memory threshold reached (${parsed.ram_percent}%). Model evicted to prevent OOM.\n`;
+        }
+      } else if (eventName === "step_start") {
+        const stepNum = parsed?.step ?? (stepsByMsg[assistantId]?.length || 0) + 1;
+        stepsByMsg[assistantId] = [
+          ...(stepsByMsg[assistantId] || []),
+          {
+            id: uid(),
+            kind: "step",
+            step: stepNum,
+            title: parsed?.label || `Step ${stepNum}${parsed?.max_steps ? ` / ${parsed.max_steps}` : ""}`,
+            detail: parsed?.status || "Reasoning",
+            status: "running",
+            timestamp: Date.now(),
+          },
+        ];
+        scrollToBottom();
+      } else if (eventName === "tool_call") {
+        const toolName = parsed?.name || parsed?.tool || "tool";
+        stepsByMsg[assistantId] = [
+          ...(stepsByMsg[assistantId] || []),
+          {
+            id: uid(),
+            kind: "tool_call",
+            step: parsed?.step,
+            title: `Tool · ${toolName}`,
+            detail: parsed?.args ? JSON.stringify(parsed.args).slice(0, 120) : "",
+            status: "running",
+            timestamp: Date.now(),
+          },
+        ];
+        scrollToBottom();
+      } else if (eventName === "approval_required") {
+        const ap: PendingApproval = {
+          approval_id: parsed?.approval_id || uid(),
+          tool: parsed?.tool || parsed?.name || "mutating_action",
+          args: parsed?.args || {},
+          summary: parsed?.summary || "Agent requested permission to execute a Tier-2 action.",
+          status: "pending",
+        };
+        approvalsByMsg[assistantId] = [...(approvalsByMsg[assistantId] || []), ap];
+        stepsByMsg[assistantId] = [
+          ...(stepsByMsg[assistantId] || []),
+          {
+            id: uid(),
+            kind: "tool_call",
+            title: `Awaiting Approval · ${ap.tool}`,
+            detail: ap.summary,
+            status: "waiting",
+            timestamp: Date.now(),
+          },
+        ];
+        scrollToBottom();
+      } else if (eventName === "tool_result") {
+        if (parsed && (parsed.render_type || parsed.data || parsed.expression || parsed.latex)) {
+          if (!chatStore.messages[idx].toolResults) chatStore.messages[idx].toolResults = [];
+          chatStore.messages[idx].toolResults!.push(parsed as ToolResult);
+        }
+        const tName = parsed?.tool || parsed?.name || "tool";
+        const isErr = parsed?.ok === false || Boolean(parsed?.error);
+        const steps = [...(stepsByMsg[assistantId] || [])];
+        const lastRunning = [...steps].reverse().find((s) => s.kind === "tool_call" && s.status === "running");
+        if (lastRunning) {
+          lastRunning.status = isErr ? "error" : "done";
+          lastRunning.detail = parsed?.error || (typeof parsed?.result === "string" ? parsed.result.slice(0, 120) : lastRunning.detail);
+          stepsByMsg[assistantId] = steps;
+        } else {
+          stepsByMsg[assistantId] = [
+            ...steps,
+            {
+              id: uid(),
+              kind: "tool_result",
+              title: `Result · ${tName}`,
+              detail: parsed?.error || (typeof parsed?.result === "string" ? parsed.result.slice(0, 120) : "Completed"),
+              status: isErr ? "error" : "done",
+              timestamp: Date.now(),
+            },
+          ];
+        }
+        scrollToBottom();
+      } else if (eventName === "verify") {
+        verificationByMsg[assistantId] = parsed;
+        stepsByMsg[assistantId] = [
+          ...(stepsByMsg[assistantId] || []),
+          {
+            id: uid(),
+            kind: "verify",
+            title: "Verification Gate",
+            detail: parsed?.groundedness !== undefined
+              ? `Groundedness ${(parsed.groundedness * 100).toFixed(0)}%${parsed?.sympy_residual ? ` · Residual ${parsed.sympy_residual}` : ""}`
+              : parsed?.status || "Verified",
+            status: "done",
+            timestamp: Date.now(),
+          },
+        ];
+        scrollToBottom();
+      } else if (eventName === "artifact") {
+        const artId = parsed?.id || `art-${assistantId}-${uid()}`;
+        const artType = parsed?.type || "derivation";
+        artifactStore.openArtifact({
+          id: artId,
+          title: parsed?.title || "Generated Artifact",
+          type: artType,
+          content: parsed?.content || "",
+          code: parsed?.code,
+          latexSource: parsed?.latexSource || parsed?.latex,
+          sympyResidual: parsed?.sympyResidual || parsed?.residual,
+          verified: Boolean(parsed?.verified),
+          createdAt: Date.now(),
+        });
+        stepsByMsg[assistantId] = [
+          ...(stepsByMsg[assistantId] || []),
+          {
+            id: uid(),
+            kind: "artifact",
+            title: `Artifact · ${parsed?.title || artType}`,
+            detail: `Opened in Studio (${artType})`,
+            status: "done",
+            timestamp: Date.now(),
+          },
+        ];
+        scrollToBottom();
+      } else if (eventName === "sympy") {
+        const txt = typeof parsed === "string" ? parsed : JSON.stringify(parsed);
+        chatStore.messages[idx].sympyGrounding = txt;
+        if (!chatStore.messages[idx].thinking.includes("Symbolically Verified")) {
+          chatStore.messages[idx].thinking = `[Symbolically Verified]: ${txt}\n` + chatStore.messages[idx].thinking;
+        }
+        scrollToBottom();
+      } else if (eventName === "receipt_ready") {
+        pendingReceipt = parsed;
+        const status = (pendingReceipt?.status as import("../lib/chatStore.svelte").ReceiptStatus) ||
+          (pendingReceipt?.verification?.status === "PASSED"
+            ? "verified"
+            : pendingReceipt?.verification?.status === "UNABLE_TO_CHECK"
+            ? "unable_to_check"
+            : "unverified");
+        chatStore.messages[idx].receiptStatus = status;
+        chatStore.messages[idx].receiptMeta = {
+          hash: pendingReceipt?.id,
+          sympyVersion: pendingReceipt?.toolchain?.sympy || pendingReceipt?.sympy_version || pendingReceipt?.engine || pendingReceipt?.cas_engine,
+          filePath: pendingReceipt?.file || pendingReceipt?.file_path || pendingReceipt?.filePath,
+          modelName: pendingReceipt?.planner?.model || pendingReceipt?.model_name || pendingReceipt?.model,
+          timestamp: pendingReceipt?.created_at || pendingReceipt?.timestamp,
+          expression: pendingReceipt?.derivation?.[0]?.expression || pendingReceipt?.expression || pendingReceipt?.question,
+          question: pendingReceipt?.question || pendingReceipt?.expression,
+          exactAnalytical: pendingReceipt?.derivation?.[0]?.exact_analytical || pendingReceipt?.exact_analytical || pendingReceipt?.exact_result,
+          status,
+          casReason: pendingReceipt?.cas_reason || pendingReceipt?.verification?.symbolic,
+          residual: pendingReceipt?.residual || pendingReceipt?.verification?.residual_error,
+        };
+        scrollToBottom();
+      } else if (eventName === "token") {
+        if (!chatStore.messages[idx].thinkingDone) chatStore.messages[idx].thinkingDone = true;
+        let tokenText = typeof parsed === "string" ? parsed : JSON.stringify(parsed);
+        tokenText = tokenText.replace(/<\/?(?:code|pre|solution|sstream|latex|math)>/gi, "");
+        if (tokenText) {
+          chatStore.messages[idx].content += stripTokens(tokenText);
           scrollToBottom();
-        } else if (chunk.type === "sympy") {
-          chatStore.messages[idx].sympyGrounding = chunk.text;
-          if (!chatStore.messages[idx].thinking.includes("Symbolically Verified")) {
-            chatStore.messages[idx].thinking = `[Symbolically Verified]: ${chunk.text}\n` + chatStore.messages[idx].thinking;
+        }
+      } else if (eventName === "done") {
+        chatStore.messages[idx].thinkingDone = true;
+        chatStore.messages[idx].streaming = false;
+        if (!chatStore.messages[idx].receiptStatus) {
+          chatStore.messages[idx].receiptStatus = "unverified";
+        }
+        // Mark any still-running steps as done
+        if (stepsByMsg[assistantId]) {
+          stepsByMsg[assistantId] = stepsByMsg[assistantId].map((s) =>
+            s.status === "running" ? { ...s, status: "done" } : s
+          );
+        }
+        chatStore.save();
+        isStreaming = false;
+      }
+    };
+
+    try {
+      const host = getAgentHost();
+      const token = getVigyanToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["X-Vigyan-Token"] = token;
+
+      const chatBody: any = {
+        query: promptText,
+        messages: payloadMessages,
+        model: targetModel,
+        num_ctx: userCtx,
+      };
+      if (attachmentPayload) chatBody.attachment = attachmentPayload;
+
+      const resp = await fetch(`${host}/api/chat`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(chatBody),
+        signal: abortController.signal,
+      });
+
+      if (resp.ok && resp.body) {
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let isStreamDone = false;
+
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+
+            const blocks = buffer.split("\n\n");
+            buffer = blocks.pop() ?? "";
+
+            for (const block of blocks) {
+              if (!block.trim()) continue;
+              let eventName = "message";
+              let dataStr = "";
+              for (const line of block.split("\n")) {
+                if (line.startsWith("event: ")) eventName = line.slice(7).trim();
+                else if (line.startsWith("data: ")) dataStr = line.slice(6);
+              }
+              if (!dataStr) continue;
+
+              try {
+                const parsed = JSON.parse(dataStr);
+                handleSseEvent(eventName, parsed);
+                if (eventName === "done") {
+                  isStreamDone = true;
+                  break;
+                }
+              } catch {
+                if (eventName === "token") {
+                  handleSseEvent("token", dataStr);
+                }
+              }
+            }
+            if (isStreamDone) break;
           }
-          scrollToBottom();
-        } else if (chunk.type === "receipt_ready") {
-          pendingReceipt = chunk.receiptData;
-          const status = (pendingReceipt?.status as import("../lib/chatStore.svelte").ReceiptStatus) || (pendingReceipt?.verification?.status === "PASSED" ? "verified" : (pendingReceipt?.verification?.status === "UNABLE_TO_CHECK" ? "unable_to_check" : "unverified"));
-          chatStore.messages[idx].receiptStatus = status;
-          chatStore.messages[idx].receiptMeta = {
-            hash: pendingReceipt?.id,
-            sympyVersion: pendingReceipt?.toolchain?.sympy || pendingReceipt?.sympy_version || pendingReceipt?.engine || pendingReceipt?.cas_engine,
-            filePath: pendingReceipt?.file || pendingReceipt?.file_path || pendingReceipt?.filePath,
-            modelName: pendingReceipt?.planner?.model || pendingReceipt?.model_name || pendingReceipt?.model,
-            timestamp: pendingReceipt?.created_at || pendingReceipt?.timestamp,
-            expression: pendingReceipt?.derivation?.[0]?.expression || pendingReceipt?.expression || pendingReceipt?.question,
-            question: pendingReceipt?.question || pendingReceipt?.expression,
-            exactAnalytical: pendingReceipt?.derivation?.[0]?.exact_analytical || pendingReceipt?.exact_analytical || pendingReceipt?.exact_result,
-            status: status,
-            casReason: pendingReceipt?.cas_reason || pendingReceipt?.verification?.symbolic,
-            residual: pendingReceipt?.residual || pendingReceipt?.verification?.residual_error,
-          };
-          scrollToBottom();
-        } else if (chunk.toolData) {
-          if (!chatStore.messages[idx].toolResults) {
-            chatStore.messages[idx].toolResults = [];
-          }
-          chatStore.messages[idx].toolResults!.push(chunk.toolData);
-          scrollToBottom();
-        } else if (chunk.type === "answer") {
-          if (!chatStore.messages[idx].thinkingDone) chatStore.messages[idx].thinkingDone = true;
-          chatStore.messages[idx].content += stripTokens(chunk.text);
-          scrollToBottom();
-        } else if (chunk.type === "done" || chunk.type === "error") {
+        } finally {
+          reader.releaseLock();
+        }
+        if (!isStreamDone) handleSseEvent("done", {});
+      } else {
+        const idx = chatStore.messages.findIndex((m) => m.id === assistantId);
+        if (idx !== -1) {
           chatStore.messages[idx].thinkingDone = true;
           chatStore.messages[idx].streaming = false;
-          if (!chatStore.messages[idx].receiptStatus) {
-            chatStore.messages[idx].receiptStatus = "unverified";
-          }
-          if (chunk.type === "error") {
-            chatStore.messages[idx].content = chunk.text || "Unable to reach local intelligence engine. Please check that a model is installed in Models (Cmd+M).";
-          }
-          chatStore.save();
-          isStreaming = false;
+          chatStore.messages[idx].content = "Unable to reach local intelligence engine. Please check that a model is installed in Models (Cmd+M) or try again.";
         }
-      },
-      abortController.signal,
-      attachmentPayload,
-    );
+      }
+    } catch (err: unknown) {
+      if (!(err instanceof Error && err.name === "AbortError")) {
+        const idx = chatStore.messages.findIndex((m) => m.id === assistantId);
+        if (idx !== -1) {
+          chatStore.messages[idx].thinkingDone = true;
+          chatStore.messages[idx].streaming = false;
+          chatStore.messages[idx].content = "Unable to reach local intelligence engine. Please check that a model is installed in Models (Cmd+M) or try again.";
+        }
+      }
+    }
 
     isStreaming = false;
     chatStore.save();
@@ -422,7 +686,6 @@
     onwheel={onUserWheel}
     ontouchstart={onUserTouchStart}
     ontouchmove={onUserTouchMove}
-    style="scrollbar-width: none;"
   >
     <div class="max-w-[880px] mx-auto w-full flex flex-col gap-3.5">
 
@@ -467,16 +730,20 @@
                   done={msg.thinkingDone}
                 />
               {/if}
-              {#if msg.content || (msg.toolResults && msg.toolResults.length > 0) || (msg.thinkingDone && msg.streaming) || msg.digest}
+              {#if msg.content || (msg.toolResults && msg.toolResults.length > 0) || (stepsByMsg[msg.id]?.length ?? 0) > 0 || (approvalsByMsg[msg.id]?.length ?? 0) > 0 || (msg.thinkingDone && msg.streaming) || msg.digest}
                 <MessageBubble
                   id={msg.id}
                   role="assistant"
                   content={msg.content}
                   streaming={msg.streaming}
                   toolResults={msg.toolResults}
+                  agentSteps={stepsByMsg[msg.id] || []}
+                  pendingApprovals={approvalsByMsg[msg.id] || []}
+                  verificationInfo={verificationByMsg[msg.id] || null}
                   digest={msg.digest}
                   receiptStatus={msg.receiptStatus}
                   receiptMeta={msg.receiptMeta}
+                  onApproveTool={(approvalId, approved) => handleApproveTool(msg.id, approvalId, approved)}
                   onReceiptClick={(meta) => onReceiptClick?.(meta)}
                   onOpenCanvas={() => onOpenCanvas?.({
                     id: msg.id,
@@ -713,7 +980,6 @@
               rows={isInputFocused || input.trim() ? 3 : 2}
               disabled={isStreaming}
               class="flex-1 bg-transparent text-[var(--text)] placeholder-[var(--text-3)] outline-none resize-none leading-relaxed disabled:opacity-50 max-h-44 overflow-y-auto text-[14.5px] font-mono"
-              style="scrollbar-width: none;"
             ></textarea>
 
             {#if isStreaming}
@@ -742,7 +1008,7 @@
 
           <!-- Bottom Action Row: Tools + Keyboard Hints -->
           <div class="flex items-center justify-between px-4 py-2 border-t border-[var(--line-2)] text-[12px] font-mono text-[var(--text-3)] select-none">
-            <div class="flex items-center gap-2 overflow-x-auto py-0.5" style="scrollbar-width: none;">
+            <div class="flex items-center gap-2 overflow-x-auto py-0.5">
               {#if isInputFocused || input.includes('/')}
                 {#each [
                   { label: "∫ /int", snippet: "integrate " },

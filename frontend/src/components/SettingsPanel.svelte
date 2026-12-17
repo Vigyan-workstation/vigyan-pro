@@ -394,11 +394,19 @@
       </button>
     </div>
 
+    <!-- Row 5: Universal OS Uninstall -->
+    <div class="space-y-2 pt-3 border-t border-[var(--line)]">
+      <span class="text-[13.5px] font-medium text-[var(--text)] block">Uninstall / Purge Software</span>
+      <p class="text-[11px] text-[var(--text-3)] leading-relaxed">
+        Cleanly remove Vigyan Pro on Linux/macOS (<code class="font-mono text-[var(--text-2)]">./uninstall.sh --purge</code>) or Windows (<code class="font-mono text-[var(--text-2)]">.\uninstall.ps1 -Purge</code>).
+      </p>
+    </div>
+
   </div>
 
   <!-- Minimal Executive Footer -->
   <div class="px-6 py-4 border-t border-[var(--line)] bg-[var(--surface-card)] flex items-center justify-between text-xs text-[var(--text-3)] flex-shrink-0">
     <span class="font-medium text-[var(--text)]">Vigyan Pro</span>
-    <span class="bg-[var(--line-2)] px-2.5 py-0.5 rounded-full text-[11px] font-mono text-[var(--text-2)]">v6.0</span>
+    <span class="bg-[var(--line-2)] px-2.5 py-0.5 rounded-full text-[11px] font-mono text-[var(--text-2)]">v6.1.0</span>
   </div>
 </aside>

@@ -67,6 +67,22 @@ def extract_text_from_pdf_bytes(pdf_bytes: bytes) -> str:
         return ""
 
 
+def _index_ingested_document(filename: str, clean_text: str, metrics: List[str]) -> None:
+    """Safely index ingested text into the local RAG store without affecting return schema."""
+    if not clean_text:
+        return
+    try:
+        import rag_store
+
+        rag_store.index_document(
+            filename=filename,
+            text=clean_text,
+            metadata={"source": "ingest_engine", "metrics": metrics},
+        )
+    except Exception:
+        pass
+
+
 def analyze_ingested_content(filename: str, raw_text: str) -> Dict[str, Any]:
     """Parse engineering metrics, dimensions, pinouts, and suggest 1-click actions."""
     clean_text = raw_text.strip()
@@ -122,6 +138,8 @@ def analyze_ingested_content(filename: str, raw_text: str) -> Dict[str, Any]:
         summary = f"Detected in '{filename}': {preview_sample}"
     else:
         summary = f"Ingested '{filename}'. Ready for sovereign engineering synthesis."
+
+    _index_ingested_document(filename, clean_text, detected_metrics)
 
     return {
         "success": True,
