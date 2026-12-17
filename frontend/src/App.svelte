@@ -25,7 +25,7 @@
   let activeModelName = $state<string>("");
   let fontSize = $state<"sm" | "md" | "lg">("md");
   let inspectedReceipt = $state<ReceiptMeta | null>(null);
-  let recommendedLabel = $state<string>("Jigyassa 2B (3.42 GB)");
+  let recommendedLabel = $state<string>("Gemma 4 E2B (2.98 GB)");
   let catalogModels = $state<any[]>([]);
   let swappingModel = $state<string | null>(null);
   let llamaLoaded = $state(false);
@@ -347,7 +347,6 @@
   });
 
   const CORE_MODELS = [
-    { tag: "jigyassa:2b", filename: "jigyasaya-2b-Q4_K_M.gguf", name: "Jigyassa 2B", size_formatted: "3.42 GB" },
     { tag: "gemma:e2b", filename: "gemma-4-E2B-it-IQ4_XS.gguf", name: "Gemma 4 E2B (IQ4_XS)", size_formatted: "2.98 GB" },
     { tag: "gemma:e4b", filename: "gemma-4-E4B-it-IQ4_XS.gguf", name: "Gemma 4 E4B (Vision)", size_formatted: "4.72 GB" },
     { tag: "vigyan:7b", filename: "vigyan-7b-stem-q4_k_m.gguf", name: "Vigyan 7B", size_formatted: "4.47 GB" },
@@ -370,10 +369,9 @@
   });
 
   function formatModelPill(name: string): string {
-    if (!name) return installedCount === 0 ? "No Engine" : "Jigyassa 2B";
+    if (!name) return installedCount === 0 ? "No Engine" : "Gemma 4 E2B";
     const low = name.toLowerCase();
-    if (low.includes("jigyassa") || low.includes("jigyasaya")) return "Jigyassa 2B";
-    if (low.includes("e4b") || low.includes("4b")) return "Gemma E4B (Vision)";
+    if (low.includes("e4b") || low.includes("4b")) return "Gemma 4 E4B (Vision)";
     if (low.includes("vigyan") || low.includes("7b")) return "Vigyan 7B";
     if (low.includes("e2b") || low.includes("2b")) return "Gemma 4 E2B";
     return name.replace(".gguf", "");

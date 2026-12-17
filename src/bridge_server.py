@@ -1358,7 +1358,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
 
             # Check if any model is installed or active
             if not has_active_model:
-                _emit("token", "No local engine is currently active.\n\nPlease open **Models (⌘O)** to download **Jigyassa 2B**, **Gemma 4 E4B**, or **Vigyan 7B STEM**.\n")
+                _emit("token", "No local engine is currently active.\n\nPlease open **Models (⌘O)** to download **Gemma 4 E2B (2.98 GB)**, **Gemma 4 E4B (4.72 GB)**, or **Vigyan 7B STEM (4.47 GB)**.\n")
                 _emit("done", {})
                 self.close_connection = True
                 return
@@ -1550,6 +1550,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                     runtime.LLAMA_SUPERVISOR.record_activity()
 
             except Exception as exc:
+                logger.exception("Chat LLM stream failed: %s", exc)
                 if enrichment.get("derivation_text"):
                     fallback = enrichment["derivation_text"]
                     _emit("token", fallback)
@@ -1567,7 +1568,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 else:
                     fallback = (
                         "No local AI model is currently loaded in memory.\n\n"
-                        "• **Generative STEM:** Open **Models (⌘O)** and download **Jigyassa 2B** (3.42 GB), **Gemma 4 E4B** (5.15 GB), or **Vigyan 7B STEM** (4.47 GB).\n\n"
+                        "• **Generative STEM:** Open **Models (⌘O)** and download **Gemma 4 E2B** (2.98 GB), **Gemma 4 E4B** (4.72 GB), or **Vigyan 7B STEM** (4.47 GB).\n\n"
                         "• **Built-in CAS:** You can ask any math, calculus, circuit, or physics derivation directly (e.g. *'derive step response for series RLC circuit'* or *'integrate x^2 * exp(-x) from 0 to inf'*) without needing an LLM."
                     )
                     _emit("token", fallback)
@@ -1880,7 +1881,7 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 else:
                     fallback = (
                         "No local AI model is currently loaded in memory.\n\n"
-                        "• **Generative STEM:** Open **Models (⌘O)** and download **Jigyassa 2B** (3.42 GB), **Gemma 4 E4B** (5.15 GB), or **Vigyan 7B STEM** (4.47 GB).\n\n"
+                        "• **Generative STEM:** Open **Models (⌘O)** and download **Gemma 4 E2B** (2.98 GB), **Gemma 4 E4B** (4.72 GB), or **Vigyan 7B STEM** (4.47 GB).\n\n"
                         "• **Built-in CAS:** You can ask any math, calculus, circuit, or physics derivation directly (e.g. *'derive step response for series RLC circuit'* or *'integrate x^2 * exp(-x) from 0 to inf'*) without needing an LLM."
                     )
                     _emit("token", fallback)

@@ -13,27 +13,27 @@ if SRC_DIR not in sys.path:
 
 
 def test_jigyassa_2b_in_models_catalog():
-    """Verify Jigyassa 2B is registered in MODELS_CATALOG and ALLOWED_SOVEREIGN_MODELS."""
+    """Verify Gemma 4 E2B (IQ4_XS) is registered in MODELS_CATALOG and ALLOWED_SOVEREIGN_MODELS."""
     from model_store import ALLOWED_SOVEREIGN_MODELS, MODELS_CATALOG
 
-    assert "jigyassa:2b" in MODELS_CATALOG
-    entry = MODELS_CATALOG["jigyassa:2b"]
-    assert entry["id"] == "jigyassa-2b"
-    assert entry["tag"] == "jigyassa:2b"
-    assert entry["dest_filename"] == "jigyasaya-2b-Q4_K_M.gguf"
+    assert "gemma:e2b" in MODELS_CATALOG
+    entry = MODELS_CATALOG["gemma:e2b"]
+    assert entry["id"] == "gemma-4-e2b"
+    assert entry["tag"] == "gemma:e2b"
+    assert entry["dest_filename"] == "gemma-4-E2B-it-IQ4_XS.gguf"
     assert entry["template"] == "gemma4"
     assert entry["stop"] == ["<end_of_turn>"]
-    assert "jigyasaya-2b-Q4_K_M.gguf" in ALLOWED_SOVEREIGN_MODELS
+    assert "gemma-4-E2B-it-IQ4_XS.gguf" in ALLOWED_SOVEREIGN_MODELS
 
 
 def test_select_cascade_model_default_and_multimodal():
-    """Default text/STEM routes to jigyassa:2b; multimodal routes to gemma:e4b."""
+    """Default text/STEM routes to gemma:e2b; multimodal routes to gemma:e4b."""
     from chat_stream import select_cascade_model
 
-    for req in ("", "auto", "default", "jigyassa:2b"):
+    for req in ("", "auto", "default", "gemma:e2b"):
         res = select_cascade_model(req, "Compute derivative of sin(x^2)")
-        assert res["model"] == "jigyassa:2b"
-        assert res["filename"] == "jigyasaya-2b-Q4_K_M.gguf"
+        assert res["model"] == "gemma:e2b"
+        assert res["filename"] == "gemma-4-E2B-it-IQ4_XS.gguf"
         assert res["tier"] == 1
 
     res_mm = select_cascade_model("", "Explain this circuit diagram", has_image=True)
@@ -41,7 +41,7 @@ def test_select_cascade_model_default_and_multimodal():
     assert res_mm["filename"] == "gemma-4-E4B-it-IQ4_XS.gguf"
     assert res_mm["tier"] == 2
 
-    res_mm_override = select_cascade_model("jigyassa:2b", "Read plot", has_image=True)
+    res_mm_override = select_cascade_model("gemma:e2b", "Read plot", has_image=True)
     assert res_mm_override["model"] == "gemma:e4b"
     assert res_mm_override["tier"] == 2
 

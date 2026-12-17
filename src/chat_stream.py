@@ -30,15 +30,6 @@ def select_cascade_model(requested_model: str, query: str = "", has_image: bool 
             "reason": "Vigyan Gen 4 STEM (7B 4-bit) — Doctoral Proofs & Physical Engineering"
         }
 
-    if any(k in req for k in ("e2b",)):
-        return {
-            "tier": 1,
-            "model": "gemma:e2b",
-            "filename": "gemma-4-E2B-it-IQ4_XS.gguf",
-            "downgraded": False,
-            "reason": "Gemma 4 E2B (Unsloth 4-bit IQ4_XS, 2.98 GB) — Lightweight STEM"
-        }
-
     if has_image or any(k in req for k in ("e4b", "4b", "gemma4")):
         return {
             "tier": 2,
@@ -48,12 +39,21 @@ def select_cascade_model(requested_model: str, query: str = "", has_image: bool 
             "reason": "Gemma 4 E4B (Unsloth 4-bit IQ4_XS, 4.72 GB) — Multimodal STEM"
         }
 
+    if any(k in req for k in ("e2b",)):
+        return {
+            "tier": 1,
+            "model": "gemma:e2b",
+            "filename": "gemma-4-E2B-it-IQ4_XS.gguf",
+            "downgraded": False,
+            "reason": "Gemma 4 E2B (Unsloth 4-bit IQ4_XS, 2.98 GB) — Lightweight STEM"
+        }
+
     return {
         "tier": 1,
-        "model": "jigyassa:2b",
-        "filename": "jigyasaya-2b-Q4_K_M.gguf",
+        "model": "gemma:e2b",
+        "filename": "gemma-4-E2B-it-IQ4_XS.gguf",
         "downgraded": False,
-        "reason": "Jigyassa 2B (4-bit) — Ultra-Fast Low-RAM STEM & Symbolic CAS"
+        "reason": "Gemma 4 E2B (Unsloth 4-bit IQ4_XS, 2.98 GB) — Lightweight STEM"
     }
 def _extract_text_content(content: Any) -> str:
     """Extract string text from string or multimodal list content."""

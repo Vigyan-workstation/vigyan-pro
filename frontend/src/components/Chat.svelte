@@ -35,7 +35,7 @@
     model,
     fontSize = "md",
     installedCount = 1,
-    recommendedLabel = "Jigyassa 2B (3.42 GB)",
+    recommendedLabel = "Gemma 4 E2B (2.98 GB)",
     activeDownload = null,
     onStartDownload,
     onOpenModels,
