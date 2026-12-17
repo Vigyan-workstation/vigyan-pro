@@ -818,13 +818,22 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                 if catalog_entry and catalog_entry.get("ctx_size"):
                     catalog_ctx_size = int(catalog_entry["ctx_size"])
                 avail_gb = get_available_memory_gb()
-                if req_ram > avail_gb * 0.85:
+                try:
+                    from vigyan_hardware import get_free_swap_gb
+                    free_swap_gb = get_free_swap_gb()
+                except Exception:
+                    free_swap_gb = 0.0
+                effective_gb = avail_gb + free_swap_gb
+                if req_ram > effective_gb * 0.90:
                     self._send_cors(422)
                     self.wfile.write(json.dumps({
                         "success": False,
-                        "error": f"Activation prevented to protect your PC from freezing: {filename} requires ~{req_ram:.1f} GB RAM, but only {avail_gb:.1f} GB is currently available."
+                        "error": f"Activation prevented to protect your PC from freezing: {filename} requires ~{req_ram:.1f} GB effective memory, but only {avail_gb:.1f} GB RAM + {free_swap_gb:.1f} GB swap ({effective_gb:.1f} GB total) is available."
                     }).encode("utf-8"))
                     return
+                if req_ram > avail_gb * 0.85:
+                    # Fits via mmap + swap: keep context window conservative to prevent thrashing
+                    catalog_ctx_size = min(int(catalog_ctx_size or 2048), 2048)
             except Exception:
                 pass
 
@@ -1669,16 +1678,17 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
             except Exception as rec_err:
                 logger.exception("Receipt generation skipped: %s", rec_err)
 
-            _emit("verify", {
-                "groundedness": rag_verify.get("groundedness", 0.0),
-                "score": rag_verify.get("score", 0.0),
-                "verified_sources": rag_verify.get("verified_sources", []),
-                "total_claims": rag_verify.get("total_claims", 0),
-                "supported_claims": rag_verify.get("supported_claims", 0),
-                "sympy_verified": (receipt_status == "verified"),
-                "sympy_status": receipt_status,
-                "sympy_residual": receipt.get("verification", {}).get("residual_error", "N/A") if receipt else "N/A",
-            })
+            if rag_verify.get("groundedness", 0.0) > 0 or enrichment.get("sympy"):
+                _emit("verify", {
+                    "groundedness": rag_verify.get("groundedness", 0.0),
+                    "score": rag_verify.get("score", 0.0),
+                    "verified_sources": rag_verify.get("verified_sources", []),
+                    "total_claims": rag_verify.get("total_claims", 0),
+                    "supported_claims": rag_verify.get("supported_claims", 0),
+                    "sympy_verified": (receipt_status == "verified"),
+                    "sympy_status": receipt_status,
+                    "sympy_residual": receipt.get("verification", {}).get("residual_error", "N/A") if receipt else "N/A",
+                })
 
             _emit("done", {"steps": locals().get("executed_steps", 0)})
             self.close_connection = True

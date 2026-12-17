@@ -294,13 +294,13 @@
       </div>
     {/if}
 
-    <!-- Groundedness & Verification Summary (only shown when verified with >0% or SymPy residual) -->
-    {#if verificationInfo && !streaming && ((verificationInfo.groundedness && verificationInfo.groundedness > 0) || verificationInfo.sympy_residual)}
+    <!-- Groundedness & Verification Summary (only shown when verified with >0% or valid SymPy residual) -->
+    {#if verificationInfo && !streaming && ((verificationInfo.groundedness && verificationInfo.groundedness > 0) || (verificationInfo.sympy_residual && verificationInfo.sympy_residual !== "N/A"))}
       <div class="mb-2.5 px-3 py-1.5 rounded-[var(--r)] bg-[var(--surface-card)] border border-[var(--line)] flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono">
         <span class="text-[var(--ok)] font-medium">
           ✓ Verified{verificationInfo.groundedness && verificationInfo.groundedness > 0 ? ` · ${(verificationInfo.groundedness * 100).toFixed(0)}% grounded` : ""}
         </span>
-        {#if verificationInfo.sympy_residual}
+        {#if verificationInfo.sympy_residual && verificationInfo.sympy_residual !== "N/A"}
           <span class="text-[var(--text-3)] tabular-nums">Residual: {verificationInfo.sympy_residual}</span>
         {/if}
       </div>

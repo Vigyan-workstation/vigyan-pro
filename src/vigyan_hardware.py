@@ -454,6 +454,24 @@ def get_system_telemetry(override_mode: Optional[str] = None) -> Dict[str, Any]:
 # ==============================================================================
 # 3. EMBEDDED LOCAL SOVEREIGN AGENT & NEURO-SYMBOLIC BRIDGE (PORT 8085)
 # ==============================================================================
+def get_free_swap_gb() -> float:
+    """Returns free swap space in gigabytes with /proc/meminfo fallback."""
+    if psutil:
+        try:
+            return round(float(psutil.swap_memory().free) / (1024 ** 3), 2)
+        except Exception:
+            pass
+    try:
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("SwapFree:"):
+                    kb = float(line.split()[1])
+                    return round(kb / (1024 ** 2), 2)
+    except Exception:
+        pass
+    return 0.0
+
+
 def get_current_ram_percent() -> float:
     """Returns current system memory percentage with /proc/meminfo fallback."""
     if psutil:
