@@ -1451,13 +1451,12 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                     governor_tripped[0] = True
                     _emit("ram_governor_trip", {
                         "ram_percent": pct,
-                        "threshold": 95.0,
+                        "threshold": 96.0,
                         "evicted_model": active_model,
                     })
                     _emit("token", f"\n\n**[RAM Safety Guard]**: System memory reached {pct:.1f}%. Generation was safely stopped to protect your PC from freezing.")
 
-                governor = RAMGovernor(threshold_pct=95.0, interval_sec=0.1)
-                governor.start(_on_ram_trip, active_model)
+                governor = RAMGovernor(threshold_pct=96.0, interval_sec=0.25)
 
                 accumulated_text = ""
                 final_answer_text = ""
@@ -1475,6 +1474,8 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
                         runtime.LLAMA_SUPERVISOR.start()
                         runtime.LLAMA_SUPERVISOR.wait_until_ready(timeout=45.0)
                         runtime.LLAMA_SUPERVISOR.record_activity()
+
+                governor.start(_on_ram_trip, active_model)
 
                 # Bounded ReAct agentic loop (max 5 iterations)
                 for step_idx in range(1, max_steps + 1):

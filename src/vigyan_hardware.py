@@ -508,15 +508,14 @@ class RAMGovernor:
                     if pct > self.peak_ram_pct:
                         self.peak_ram_pct = pct
 
-                    # Predictive tripwire: RAM >= 80% and surging rapidly (>= 3.0% / interval)
-                    predictive_trip = (pct >= 80.0 and self.rate_of_rise >= 3.0)
-
-                    if pct >= self.threshold_pct or predictive_trip:
+                    # Only trip when system RAM is genuinely critical (>= threshold_pct AND < 300 MB available)
+                    avail_mb = get_available_ram_gb() * 1024.0
+                    if pct >= self.threshold_pct and avail_mb < 300.0:
                         consecutive_over += 1
                     else:
                         consecutive_over = 0
 
-                    if consecutive_over >= 2 and not self.tripped:
+                    if consecutive_over >= 3 and not self.tripped:
                         self.tripped = True
                         print(f"[RAM GOVERNOR] CRITICAL TRIPWIRE: RAM reached {pct:.1f}% (rise: +{self.rate_of_rise:.1f}%) >= {self.threshold_pct}%. Aborting & releasing inference slots!")
                         try:
