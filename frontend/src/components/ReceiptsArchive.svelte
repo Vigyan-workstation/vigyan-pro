@@ -130,33 +130,43 @@
     })
   );
 
+  async function _downloadWithAuth(url: string, fallbackName: string) {
+    const token = getVigyanToken();
+    const headers: Record<string, string> = {};
+    if (token) headers["X-Vigyan-Token"] = token;
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = blobUrl;
+    a.download = fallbackName;
+    a.click();
+    URL.revokeObjectURL(blobUrl);
+  }
+
   async function exportPdf(item: ReceiptItem) {
     try {
       const host = getAgentHost();
-      const token = getVigyanToken();
       const query = item.filePath
         ? `file_path=${encodeURIComponent(item.filePath)}`
         : `id=${encodeURIComponent(item.id)}`;
-      const url = `${host}/api/receipt/export-pdf?${query}&token=${encodeURIComponent(token)}`;
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `receipt-${item.hash}.pdf`;
-      a.click();
+      await _downloadWithAuth(`${host}/api/receipt/export-pdf?${query}`, `receipt-${item.hash}.pdf`);
     } catch (e) {
       console.error("PDF export failed", e);
     }
   }
 
-  function downloadJson(item: ReceiptItem) {
-    const host = getAgentHost();
-    const token = getVigyanToken();
-    const query = item.filePath
-      ? `file_path=${encodeURIComponent(item.filePath)}`
-      : `id=${encodeURIComponent(item.id)}`;
-    const a = document.createElement("a");
-    a.href = `${host}/api/receipt/download?${query}&token=${encodeURIComponent(token)}`;
-    a.download = item.filename || `receipt-${item.hash}.rcpt.json`;
-    a.click();
+  async function downloadJson(item: ReceiptItem) {
+    try {
+      const host = getAgentHost();
+      const query = item.filePath
+        ? `file_path=${encodeURIComponent(item.filePath)}`
+        : `id=${encodeURIComponent(item.id)}`;
+      await _downloadWithAuth(`${host}/api/receipt/download?${query}`, item.filename || `receipt-${item.hash}.rcpt.json`);
+    } catch (e) {
+      console.error("JSON download failed", e);
+    }
   }
 </script>
 

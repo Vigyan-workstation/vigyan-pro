@@ -115,10 +115,18 @@
         const query = receipt.filePath 
           ? `file_path=${encodeURIComponent(receipt.filePath)}` 
           : `id=${encodeURIComponent(receipt.hash || "")}`;
+        const res = await fetch(`${host}/api/receipt/download?${query}`, {
+          headers: token ? { "X-Vigyan-Token": token } : {},
+          signal: AbortSignal.timeout(10_000)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
-        a.href = `${host}/api/receipt/download?${query}&token=${encodeURIComponent(token)}`;
+        a.href = url;
         a.download = (receipt.filePath?.split("/").pop()) || `receipt-${receipt.hash?.replace("sha256:", "").slice(0, 12) || "export"}.rcpt.json`;
         a.click();
+        URL.revokeObjectURL(url);
       } else {
         const res = await fetch(`${host}/api/receipt/download`, {
           method: "POST",
@@ -158,12 +166,12 @@
       let res: Response;
       if (receipt.filePath) {
         res = await fetch(
-          `${host}/api/receipt/export-pdf?file_path=${encodeURIComponent(receipt.filePath)}&token=${encodeURIComponent(token)}`,
+          `${host}/api/receipt/export-pdf?file_path=${encodeURIComponent(receipt.filePath)}`,
           { headers, signal: AbortSignal.timeout(10_000) }
         );
       } else if (receipt.hash) {
         res = await fetch(
-          `${host}/api/receipt/export-pdf?id=${encodeURIComponent(receipt.hash)}&token=${encodeURIComponent(token)}`,
+          `${host}/api/receipt/export-pdf?id=${encodeURIComponent(receipt.hash)}`,
           { headers, signal: AbortSignal.timeout(10_000) }
         );
       } else {

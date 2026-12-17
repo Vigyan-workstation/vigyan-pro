@@ -68,7 +68,7 @@
     } else if (svgMatch) {
       bodyHtml = `<div style="display:flex;justify-content:center;align-items:center;min-height:90vh;">${svgMatch[1]}</div>`;
     } else if (artifact.type === "plotly" || artifact.type === "3d" || plotlyMatch) {
-      const jsonStr = plotlyMatch ? plotlyMatch[1] : raw;
+      const jsonStr = (plotlyMatch ? plotlyMatch[1] : raw).replace(/<\/script/gi, "<\\/script");
       bodyHtml = `
         <div id="plot" style="width:100%;height:92vh;"></div>
         <script src="/vendor/plotly.min.js"><\/script>

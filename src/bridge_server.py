@@ -167,6 +167,12 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass  # Keep console clean
 
+    def handle_error(self, request, client_address):
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (BrokenPipeError, ConnectionResetError)):
+            return
+        super().handle_error(request, client_address)
+
     def _check_auth(self) -> bool:
         import hmac
         token = self.headers.get("X-Vigyan-Token", "")
@@ -174,10 +180,6 @@ class _NeuroSymbolicHTTPHandler(BaseHTTPRequestHandler):
             auth = self.headers.get("Authorization", "")
             if auth.startswith("Bearer "):
                 token = auth[7:].strip()
-        if not token and "?" in self.path:
-            from urllib.parse import parse_qs, urlparse
-            qs = parse_qs(urlparse(self.path).query)
-            token = qs.get("token", [""])[0]
         return bool(token and hmac.compare_digest(token, _SESSION_TOKEN))
 
     @staticmethod

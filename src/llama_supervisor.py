@@ -317,6 +317,8 @@ def auto_provision_llama_server() -> Optional[str]:
         tmp_archive = os.path.join(target_dir, "engine_download.tmp")
         try:
             print(f"[Vigyan Pro] Provisioning native engine ({backend}) from {url}...")
+            if urllib.parse.urlparse(url).scheme != "https":
+                raise ValueError(f"Refusing non-HTTPS bootstrap URL: {url}")
             req = urllib.request.Request(url, headers={"User-Agent": "Vigyan-Pro-Bootstrap/6.0"})
             with urllib.request.urlopen(req, timeout=45) as resp, open(tmp_archive, "wb") as f:
                 shutil.copyfileobj(resp, f)
@@ -355,7 +357,7 @@ def auto_provision_llama_server() -> Optional[str]:
 
             if os.path.isfile(target_bin):
                 if not is_win:
-                    os.chmod(target_bin, 0o755)
+                    os.chmod(target_bin, 0o700)
                 print(f"[Vigyan Pro] Successfully provisioned native engine: {target_bin}")
                 return target_bin
         except Exception as exc:

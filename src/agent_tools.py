@@ -542,24 +542,14 @@ def run_cli(
             }
 
     try:
-        if tier == 1:
-            argv = shlex.split(command)
-            proc = subprocess.run(
-                argv,
-                cwd=str(ws_root),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                timeout=max(1, int(timeout)),
-            )
-        else:
-            proc = subprocess.run(
-                command,
-                shell=True,
-                cwd=str(ws_root),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                timeout=max(1, int(timeout)),
-            )
+        argv = shlex.split(command)
+        proc = subprocess.run(
+            argv,
+            cwd=str(ws_root),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=max(1, int(timeout)),
+        )
         return {
             "success": proc.returncode == 0,
             "tier": tier,

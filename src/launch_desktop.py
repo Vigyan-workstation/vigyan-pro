@@ -219,7 +219,7 @@ StartupWMClass=vigyan-pro
         with open(dest_desktop, "w", encoding="utf-8") as f:
             f.write(desktop_content)
         try:
-            os.chmod(dest_desktop, 0o755)
+            os.chmod(dest_desktop, 0o700)
         except Exception:
             pass
     except Exception as e:
