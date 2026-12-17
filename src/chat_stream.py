@@ -30,13 +30,22 @@ def select_cascade_model(requested_model: str, query: str = "", has_image: bool 
             "reason": "Vigyan Gen 4 STEM (7B 4-bit) — Doctoral Proofs & Physical Engineering"
         }
 
+    if any(k in req for k in ("e2b",)):
+        return {
+            "tier": 1,
+            "model": "gemma:e2b",
+            "filename": "gemma-4-E2B-it-IQ4_XS.gguf",
+            "downgraded": False,
+            "reason": "Gemma 4 E2B (Unsloth 4-bit IQ4_XS, 2.98 GB) — Lightweight STEM"
+        }
+
     if has_image or any(k in req for k in ("e4b", "4b", "gemma4")):
         return {
             "tier": 2,
             "model": "gemma:e4b",
-            "filename": "gemma-4-E4B_q4_0-it.gguf",
+            "filename": "gemma-4-E4B-it-IQ4_XS.gguf",
             "downgraded": False,
-            "reason": "Gemma 4 E4B (4-bit) — Daily Engineering & Multimodal STEM"
+            "reason": "Gemma 4 E4B (Unsloth 4-bit IQ4_XS, 4.72 GB) — Multimodal STEM"
         }
 
     return {

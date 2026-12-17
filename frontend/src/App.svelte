@@ -347,9 +347,10 @@
   });
 
   const CORE_MODELS = [
-    { tag: "jigyassa:2b", filename: "jigyasaya-2b-Q4_K_M.gguf", name: "Jigyassa 2B", size_formatted: "1.6 GB" },
-    { tag: "gemma:e4b", filename: "gemma-4-E4B-it-Q4_K_M.gguf", name: "Gemma E4B (Vision)", size_formatted: "4.9 GB" },
-    { tag: "vigyan:7b", filename: "vigyan-7b-Q4_K_M.gguf", name: "Vigyan 7B", size_formatted: "4.7 GB" },
+    { tag: "jigyassa:2b", filename: "jigyasaya-2b-Q4_K_M.gguf", name: "Jigyassa 2B", size_formatted: "3.42 GB" },
+    { tag: "gemma:e2b", filename: "gemma-4-E2B-it-IQ4_XS.gguf", name: "Gemma 4 E2B (IQ4_XS)", size_formatted: "2.98 GB" },
+    { tag: "gemma:e4b", filename: "gemma-4-E4B-it-IQ4_XS.gguf", name: "Gemma 4 E4B (Vision)", size_formatted: "4.72 GB" },
+    { tag: "vigyan:7b", filename: "vigyan-7b-stem-q4_k_m.gguf", name: "Vigyan 7B", size_formatted: "4.47 GB" },
   ];
 
   const selectorModels = $derived.by(() => {

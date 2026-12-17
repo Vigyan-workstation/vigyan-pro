@@ -38,7 +38,7 @@ def test_select_cascade_model_default_and_multimodal():
 
     res_mm = select_cascade_model("", "Explain this circuit diagram", has_image=True)
     assert res_mm["model"] == "gemma:e4b"
-    assert res_mm["filename"] == "gemma-4-E4B_q4_0-it.gguf"
+    assert res_mm["filename"] == "gemma-4-E4B-it-IQ4_XS.gguf"
     assert res_mm["tier"] == 2
 
     res_mm_override = select_cascade_model("jigyassa:2b", "Read plot", has_image=True)

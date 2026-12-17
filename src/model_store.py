@@ -26,8 +26,9 @@ import runtime
 # ---- Sovereign production model registry (v6.0.0) ----
 # Curated 3-Model 4-Bit Sovereign Fleet (Good / Better / Best):
 # 1. Jigyassa 2B (4-bit Q4_K_M) — Ultra-Light Daily STEM (3.42 GB)
-# 2. Gemma 4 E4B (4-bit QAT) — Daily Engineering & Multimodal (5.15 GB)
-# 3. Vigyan 7B STEM (4-bit Q4_K_M) — Sovereign Doctoral Flagship (4.47 GB)
+# 2. Gemma 4 E2B (Unsloth IQ4_XS 4-bit) — Lightweight General & Math (2.98 GB)
+# 3. Gemma 4 E4B (Unsloth IQ4_XS 4-bit) — Daily Engineering & Multimodal (4.72 GB)
+# 4. Vigyan 7B STEM (4-bit Q4_K_M) — Sovereign Doctoral Flagship (4.47 GB)
 SOVEREIGN_PRODUCTION_MODELS = [
     {
         "id": "jigyassa-2b",
@@ -49,19 +50,38 @@ SOVEREIGN_PRODUCTION_MODELS = [
         "stop": ["<end_of_turn>"]
     },
     {
+        "id": "gemma-4-e2b",
+        "name": "Gemma 4 E2B (4-Bit IQ4_XS)",
+        "tag": "gemma:e2b",
+        "short_label": "Gemma E2B",
+        "filename": "gemma-4-E2B-it-IQ4_XS.gguf",
+        "dest_filename": "gemma-4-E2B-it-IQ4_XS.gguf",
+        "size_bytes": 2983944288,
+        "size_formatted": "2.98 GB",
+        "ram_required_gb": 3.4,
+        "ctx_size": 32768,
+        "domain": "Lightweight 4-Bit STEM, Calculus & Fast Local Chat",
+        "hf_url": "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-IQ4_XS.gguf?download=true",
+        "hf_repo": "unsloth/gemma-4-E2B-it-GGUF",
+        "license": "apache-2.0",
+        "license_label": "Apache 2.0",
+        "template": "gemma4",
+        "stop": ["<end_of_turn>"]
+    },
+    {
         "id": "gemma-4-e4b",
-        "name": "Gemma 4 E4B (4-Bit)",
+        "name": "Gemma 4 E4B (4-Bit IQ4_XS)",
         "tag": "gemma:e4b",
         "short_label": "Gemma E4B",
-        "filename": "gemma-4-E4B_q4_0-it.gguf",
-        "dest_filename": "gemma-4-E4B_q4_0-it.gguf",
-        "size_bytes": 5154941280,
-        "size_formatted": "5.15 GB",
-        "ram_required_gb": 4.8,
+        "filename": "gemma-4-E4B-it-IQ4_XS.gguf",
+        "dest_filename": "gemma-4-E4B-it-IQ4_XS.gguf",
+        "size_bytes": 4715416704,
+        "size_formatted": "4.72 GB",
+        "ram_required_gb": 4.5,
         "ctx_size": 131072,
-        "domain": "Daily Engineering, Calculus & Multi-Step Scientific Derivations",
-        "hf_url": "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/main/gemma-4-E4B_q4_0-it.gguf?download=true",
-        "hf_repo": "google/gemma-4-E4B-it-qat-q4_0-gguf",
+        "domain": "Daily Engineering, Multimodal Vision & Scientific Derivations",
+        "hf_url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-IQ4_XS.gguf?download=true",
+        "hf_repo": "unsloth/gemma-4-E4B-it-GGUF",
         "license": "apache-2.0",
         "license_label": "Apache 2.0",
         "template": "gemma4",
@@ -163,7 +183,9 @@ def _build_model_candidates(filename: str) -> List[str]:
     return cands
 ALLOWED_SOVEREIGN_MODELS = {
     "jigyasaya-2b-Q4_K_M.gguf",              # Jigyassa 2B (4-Bit)
-    "gemma-4-E4B_q4_0-it.gguf",              # Gemma 4 E4B (4-Bit)
+    "gemma-4-E2B-it-IQ4_XS.gguf",            # Gemma 4 E2B (Unsloth 4-Bit IQ4_XS)
+    "gemma-4-E4B-it-IQ4_XS.gguf",            # Gemma 4 E4B (Unsloth 4-Bit IQ4_XS)
+    "gemma-4-E4B_q4_0-it.gguf",              # Legacy Gemma 4 E4B QAT
     "vigyan-7b-stem-q4_k_m.gguf",            # Vigyan Gen 4 STEM (7B)
 }
 MODELS_CATALOG = {
@@ -176,23 +198,30 @@ MODELS_CATALOG = {
     "jigyasaya-2b": SOVEREIGN_PRODUCTION_MODELS[0],
     "jigyasaya-2b-Q4_K_M.gguf": SOVEREIGN_PRODUCTION_MODELS[0],
 
-    # 1. Gemma 4 E4B (Daily STEM 4-bit)
-    "gemma:e4b": SOVEREIGN_PRODUCTION_MODELS[1],
-    "gemma:4b": SOVEREIGN_PRODUCTION_MODELS[1],
-    "gemma4": SOVEREIGN_PRODUCTION_MODELS[1],
-    "e4b": SOVEREIGN_PRODUCTION_MODELS[1],
-    "4b": SOVEREIGN_PRODUCTION_MODELS[1],
-    "gemma-4-e4b": SOVEREIGN_PRODUCTION_MODELS[1],
-    "gemma-4-E4B_q4_0-it.gguf": SOVEREIGN_PRODUCTION_MODELS[1],
-    "gemma-4-e4b-qat-q4-0.gguf": SOVEREIGN_PRODUCTION_MODELS[1],
+    # 1. Gemma 4 E2B (Unsloth 4-bit IQ4_XS, 2.98 GB)
+    "gemma:e2b": SOVEREIGN_PRODUCTION_MODELS[1],
+    "gemma-4-e2b": SOVEREIGN_PRODUCTION_MODELS[1],
+    "e2b": SOVEREIGN_PRODUCTION_MODELS[1],
+    "gemma-4-E2B-it-IQ4_XS.gguf": SOVEREIGN_PRODUCTION_MODELS[1],
 
-    # 2. Vigyan Gen 4 STEM (7B 4-bit)
-    "vigyan:7b": SOVEREIGN_PRODUCTION_MODELS[2],
-    "7b": SOVEREIGN_PRODUCTION_MODELS[2],
-    "vigyan-7b": SOVEREIGN_PRODUCTION_MODELS[2],
-    "vigyan-gen4-7b": SOVEREIGN_PRODUCTION_MODELS[2],
-    "vigyan-7b-stem-q4_k_m.gguf": SOVEREIGN_PRODUCTION_MODELS[2],
-    "vigyan-gen4-7b-q4_k_m.gguf": SOVEREIGN_PRODUCTION_MODELS[2],
+    # 2. Gemma 4 E4B (Unsloth 4-bit IQ4_XS, 4.72 GB)
+    "gemma:e4b": SOVEREIGN_PRODUCTION_MODELS[2],
+    "gemma:4b": SOVEREIGN_PRODUCTION_MODELS[2],
+    "gemma4": SOVEREIGN_PRODUCTION_MODELS[2],
+    "e4b": SOVEREIGN_PRODUCTION_MODELS[2],
+    "4b": SOVEREIGN_PRODUCTION_MODELS[2],
+    "gemma-4-e4b": SOVEREIGN_PRODUCTION_MODELS[2],
+    "gemma-4-E4B-it-IQ4_XS.gguf": SOVEREIGN_PRODUCTION_MODELS[2],
+    "gemma-4-E4B_q4_0-it.gguf": SOVEREIGN_PRODUCTION_MODELS[2],
+    "gemma-4-e4b-qat-q4-0.gguf": SOVEREIGN_PRODUCTION_MODELS[2],
+
+    # 3. Vigyan Gen 4 STEM (7B 4-bit)
+    "vigyan:7b": SOVEREIGN_PRODUCTION_MODELS[3],
+    "7b": SOVEREIGN_PRODUCTION_MODELS[3],
+    "vigyan-7b": SOVEREIGN_PRODUCTION_MODELS[3],
+    "vigyan-gen4-7b": SOVEREIGN_PRODUCTION_MODELS[3],
+    "vigyan-7b-stem-q4_k_m.gguf": SOVEREIGN_PRODUCTION_MODELS[3],
+    "vigyan-gen4-7b-q4_k_m.gguf": SOVEREIGN_PRODUCTION_MODELS[3],
 }
 class ModelDownloadManager:
     """Resumable chunked model downloader with pause, resume, cancel, speed tracking, and GGUF header verification."""

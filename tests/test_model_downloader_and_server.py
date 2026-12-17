@@ -85,7 +85,7 @@ def test_predownload_ram_gate_blocks_incompatible_and_allows_e4b_on_8gb():
     from unittest.mock import patch, MagicMock
     from model_store import ModelDownloadManager, MODELS_CATALOG
 
-    assert MODELS_CATALOG["gemma:e4b"]["ram_required_gb"] == 4.8
+    assert MODELS_CATALOG["gemma:e4b"]["ram_required_gb"] == 4.5
 
     mgr = ModelDownloadManager()
     # Simulate 4 GB laptop: vigyan:7b (6.5 GB) must be blocked before download
@@ -153,6 +153,8 @@ def test_pure_stem_three_models_whitelist():
 
     expected_models = {
         "jigyasaya-2b-Q4_K_M.gguf",
+        "gemma-4-E2B-it-IQ4_XS.gguf",
+        "gemma-4-E4B-it-IQ4_XS.gguf",
         "gemma-4-E4B_q4_0-it.gguf",
         "vigyan-7b-stem-q4_k_m.gguf",
     }
@@ -161,7 +163,7 @@ def test_pure_stem_three_models_whitelist():
     assert SUPERVISOR_ALLOWED == expected_models
 
     assert BACKEND_CATALOG["jigyassa:2b"]["dest_filename"] == "jigyasaya-2b-Q4_K_M.gguf"
-    assert BACKEND_CATALOG["gemma:e4b"]["dest_filename"] == "gemma-4-E4B_q4_0-it.gguf"
+    assert BACKEND_CATALOG["gemma:e4b"]["dest_filename"] == "gemma-4-E4B-it-IQ4_XS.gguf"
     assert BACKEND_CATALOG["vigyan:7b"]["dest_filename"] == "vigyan-7b-stem-q4_k_m.gguf"
 
 
