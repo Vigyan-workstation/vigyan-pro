@@ -1731,69 +1731,73 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
 
         ls_host = getattr(runtime.LLAMA_SUPERVISOR, "host", "127.0.0.1") if runtime.LLAMA_SUPERVISOR else "127.0.0.1"
         ls_port = getattr(runtime.LLAMA_SUPERVISOR, "port", 8086) if runtime.LLAMA_SUPERVISOR else 8086
-        try:
-            ls_req = urllib.request.Request(
-                f"http://{ls_host}:{ls_port}/v1/chat/completions",
-                headers={"Content-Type": "application/json"},
-                data=json.dumps(openai_payload).encode("utf-8"),
-            )
-            with urllib.request.urlopen(ls_req, timeout=180) as resp:
-                hb_stop.set()
-                _emit("status", {"type": "ready", "message": "Inference stream active"})
-                streamed_from_llama = True
-                for raw_line in resp:
-                    if governor_tripped[0] or not client_connected[0]:
-                        break
-                    line_s = raw_line.decode("utf-8", errors="replace").strip()
-                    if not line_s or line_s.startswith(":"):
-                        continue
-                    if line_s.startswith("data: "):
-                        data_part = line_s[6:].strip()
-                        if data_part == "[DONE]":
+        for _attempt in range(2):
+            try:
+                ls_req = urllib.request.Request(
+                    f"http://{ls_host}:{ls_port}/v1/chat/completions",
+                    headers={"Content-Type": "application/json"},
+                    data=json.dumps(openai_payload).encode("utf-8"),
+                )
+                with urllib.request.urlopen(ls_req, timeout=180) as resp:
+                    hb_stop.set()
+                    _emit("status", {"type": "ready", "message": "Inference stream active"})
+                    streamed_from_llama = True
+                    for raw_line in resp:
+                        if governor_tripped[0] or not client_connected[0]:
                             break
-                        try:
-                            chunk = json.loads(data_part)
-                            choices = chunk.get("choices", [])
-                            if choices:
-                                delta = choices[0].get("delta", {})
-                                reasoning = delta.get("reasoning_content") or delta.get("reasoning") or ""
-                                if reasoning:
-                                    _emit("think", reasoning)
-
-                                tok = delta.get("content", "")
-                                if tok:
-                                    if "<think>" in tok:
-                                        parts = tok.split("<think>", 1)
-                                        if parts[0]:
-                                            p0 = strip_tokens(parts[0])
-                                            if p0:
-                                                step_text += p0
-                                                _emit("token", p0)
-                                        in_think_block[0] = True
-                                        tok = parts[1]
-                                    if in_think_block[0]:
-                                        if "</think>" in tok:
-                                            t_parts = tok.split("</think>", 1)
-                                            if t_parts[0]:
-                                                _emit("think", t_parts[0])
-                                            in_think_block[0] = False
-                                            tok = t_parts[1]
-                                        else:
-                                            _emit("think", tok)
-                                            tok = ""
-                                    if tok:
-                                        ended = ("</sstream>" in tok or "</solution>" in tok)
-                                        clean_tok = strip_tokens(tok)
-                                        if clean_tok:
-                                            step_text += clean_tok
-                                            _emit("token", clean_tok)
-                                        if ended:
-                                            break
-                        except Exception:
+                        line_s = raw_line.decode("utf-8", errors="replace").strip()
+                        if not line_s or line_s.startswith(":"):
                             continue
-                return step_text, True
-        except Exception as ls_exc:
-            print(f"[WARN] llama-server stream unavailable: {ls_exc}; trying Ollama fallback", file=sys.stderr)
+                        if line_s.startswith("data: "):
+                            data_part = line_s[6:].strip()
+                            if data_part == "[DONE]":
+                                break
+                            try:
+                                chunk = json.loads(data_part)
+                                choices = chunk.get("choices", [])
+                                if choices:
+                                    delta = choices[0].get("delta", {})
+                                    reasoning = delta.get("reasoning_content") or delta.get("reasoning") or ""
+                                    if reasoning:
+                                        _emit("think", reasoning)
+
+                                    tok = delta.get("content", "")
+                                    if tok:
+                                        if "<think>" in tok:
+                                            parts = tok.split("<think>", 1)
+                                            if parts[0]:
+                                                p0 = strip_tokens(parts[0])
+                                                if p0:
+                                                    step_text += p0
+                                                    _emit("token", p0)
+                                            in_think_block[0] = True
+                                            tok = parts[1]
+                                        if in_think_block[0]:
+                                            if "</think>" in tok:
+                                                t_parts = tok.split("</think>", 1)
+                                                if t_parts[0]:
+                                                    _emit("think", t_parts[0])
+                                                in_think_block[0] = False
+                                                tok = t_parts[1]
+                                            else:
+                                                _emit("think", tok)
+                                                tok = ""
+                                        if tok:
+                                            ended = ("</sstream>" in tok or "</solution>" in tok)
+                                            clean_tok = strip_tokens(tok)
+                                            if clean_tok:
+                                                step_text += clean_tok
+                                                _emit("token", clean_tok)
+                                            if ended:
+                                                break
+                            except Exception:
+                                continue
+                    return step_text, True
+            except Exception as ls_exc:
+                if _attempt == 0 and runtime.LLAMA_SUPERVISOR and runtime.LLAMA_SUPERVISOR.is_alive():
+                    runtime.LLAMA_SUPERVISOR.wait_until_ready(timeout=15.0)
+                    continue
+                print(f"[WARN] llama-server stream unavailable: {ls_exc}; trying Ollama fallback", file=sys.stderr)
 
         if not streamed_from_llama and not governor_tripped[0]:
             try:
