@@ -185,10 +185,11 @@ class TestSwapContextGovernance(unittest.TestCase):
                  patch.object(type(sup), "start", lambda self: True), \
                  patch.object(type(sup), "_catalog_ram_required", return_value=3.0) as req_mock, \
                  patch("llama_supervisor.get_available_memory_gb", return_value=2.0), \
+                 patch("vigyan_hardware.get_free_swap_gb", return_value=0.0), \
                  patch("llama_supervisor.detect_hardware_profile",
                        return_value={"tier": "cpu_budget", "avail_ram_gb": 2.0, "threads": 1,
                                      "context_size": 1024, "recommended_ngl": 0}):
-                # requirement 3 GB > avail*0.85 (1.7 GB) -> Sentinel must block
+                # requirement 3 GB > effective(2.0+0.0)*0.90 (1.8 GB) -> Sentinel must block
                 ok = sup.swap_model(gguf_path)
                 self.assertFalse(ok)
                 req_mock.assert_called_once()

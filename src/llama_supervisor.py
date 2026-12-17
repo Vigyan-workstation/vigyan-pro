@@ -954,18 +954,26 @@ class LlamaServerSupervisor:
                     old_reclaimable = 0.0
                 self.stop()
 
-            # Memory Sentinel Check: protect low-RAM hosts from OOM lockups.
+            # Memory Sentinel Check: allow mmap+swap headroom so 7-8 GB laptops can run 2B/4B cleanly.
             try:
                 size_gb = os.path.getsize(target) / (1024 ** 3)
                 avail_ram = get_available_memory_gb()
+                try:
+                    from vigyan_hardware import get_free_swap_gb
+                    free_swap = get_free_swap_gb()
+                except Exception:
+                    free_swap = 0.0
                 req_ram = self._catalog_ram_required(target, size_gb)
                 projected_avail = avail_ram + old_reclaimable
-                if req_ram > projected_avail * 0.90:
+                projected_effective = projected_avail + free_swap
+                if req_ram > projected_effective * 0.90:
                     logger.warning(
-                        "Memory Sentinel blocked swap: %s needs ~%.2f GB RAM, projected available is %.2f GB.",
-                        os.path.basename(target), req_ram, projected_avail
+                        "Memory Sentinel blocked swap: %s needs ~%.2f GB, effective available (RAM+swap) is %.2f GB.",
+                        os.path.basename(target), req_ram, projected_effective
                     )
                     return False
+                if req_ram > projected_avail * 0.90:
+                    ctx_size = min(int(ctx_size or 2048), 2048)
             except Exception:
                 pass
 
