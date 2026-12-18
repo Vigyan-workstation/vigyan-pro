@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import secrets
 import shutil
 import signal
 import subprocess
@@ -523,6 +524,7 @@ class LlamaServerSupervisor:
 
         if threads is None:
             threads = hw["threads"]
+        self._api_key = secrets.token_urlsafe(32)
 
         self._ngl = ngl if ngl is not None else hw["recommended_ngl"]
         self._model_path = model_path
@@ -616,6 +618,7 @@ class LlamaServerSupervisor:
             "--flash-attn", "auto",
             "--host", str(self._host),
             "--port", str(self._port),
+            "--api-key", self._api_key,
         ]
         model_filename = os.path.basename(str(model))
         model_base = model_filename.lower()
@@ -680,7 +683,11 @@ class LlamaServerSupervisor:
 
         url = f"http://{self._host}:{self._port}/health"
         try:
-            req = urllib.request.Request(url, method="GET")
+            req = urllib.request.Request(
+                url,
+                headers={"Authorization": f"Bearer {self._api_key}"},
+                method="GET",
+            )
             with _DIRECT_LOOPBACK_OPENER.open(req, timeout=1.0) as resp:
                 if resp.status == 200:
                     try:
@@ -696,11 +703,23 @@ class LlamaServerSupervisor:
         except Exception:
             return False
 
+    @property
+    def api_key(self) -> str:
+        return self._api_key
+
     def release_slot(self, slot_id: int = 0) -> bool:
         """Tell llama-server to flush and release the KV cache for a given slot."""
         url = f"http://{self._host}:{self._port}/slots/{slot_id}?action=release"
         try:
-            req = urllib.request.Request(url, data=b"{}", headers={"Content-Type": "application/json"}, method="POST")
+            req = urllib.request.Request(
+                url,
+                data=b"{}",
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {self._api_key}",
+                },
+                method="POST",
+            )
             with _DIRECT_LOOPBACK_OPENER.open(req, timeout=1.5) as resp:
                 return resp.status in (200, 204)
         except Exception as exc:

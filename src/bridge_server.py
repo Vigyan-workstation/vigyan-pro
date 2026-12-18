@@ -1733,11 +1733,15 @@ window.AGENT_HOST = 'http://127.0.0.1:{self.server.server_port}';
 
         ls_host = getattr(runtime.LLAMA_SUPERVISOR, "host", "127.0.0.1") if runtime.LLAMA_SUPERVISOR else "127.0.0.1"
         ls_port = getattr(runtime.LLAMA_SUPERVISOR, "port", 8086) if runtime.LLAMA_SUPERVISOR else 8086
+        ls_key = getattr(runtime.LLAMA_SUPERVISOR, "api_key", "") if runtime.LLAMA_SUPERVISOR else ""
+        ls_headers = {"Content-Type": "application/json"}
+        if ls_key:
+            ls_headers["Authorization"] = f"Bearer {ls_key}"
         for _attempt in range(2):
             try:
                 ls_req = urllib.request.Request(
                     f"http://{ls_host}:{ls_port}/v1/chat/completions",
-                    headers={"Content-Type": "application/json"},
+                    headers=ls_headers,
                     data=json.dumps(openai_payload).encode("utf-8"),
                 )
                 with urllib.request.urlopen(ls_req, timeout=180) as resp:
