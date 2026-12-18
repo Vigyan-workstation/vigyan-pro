@@ -235,17 +235,15 @@ def find_llama_server_binary() -> Optional[str]:
     # Check bundled multi-backend directory first (Tauri / PyInstaller sidecar)
     hw = detect_hardware_profile()
     preferred_backend = hw.get("gpu_backend", "cpu")
-    backend_order = [preferred_backend] if preferred_backend == "cpu" else [preferred_backend, "vulkan", "cpu"]
-    seen_backends: set[str] = set()
+    raw_order = [preferred_backend] if preferred_backend == "cpu" else [preferred_backend, "vulkan", "cpu"]
+    backend_order = list(dict.fromkeys(raw_order))
     for root in _bundled_resource_roots():
         for backend in backend_order:
-            if backend in seen_backends:
-                continue
-            seen_backends.add(backend)
             for b in binary_names:
-                cand = os.path.join(root, "llama-backends", backend, b)
-                if os.path.isfile(cand) and _probe_llama_server_binary(cand):
-                    return os.path.abspath(cand)
+                for rel in ("llama-backends", os.path.join("resources", "llama-backends")):
+                    cand = os.path.join(root, rel, backend, b)
+                    if os.path.isfile(cand) and _probe_llama_server_binary(cand):
+                        return os.path.abspath(cand)
 
     base_dir = os.path.dirname(os.path.abspath(__file__))
     project_root = os.path.abspath(os.path.join(base_dir, ".."))

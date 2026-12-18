@@ -15,9 +15,12 @@ Write-Host "  Vigyan Pro v6.1.0 · Proof Gate Windows Installer" -ForegroundColo
 Write-Host "  RAM: $RamGB GB | GPU: $Gpu"
 Write-Host ""
 
-New-Item -ItemType Directory -Force -Path "$InstallRoot\src", "$InstallRoot\assets", "$VigyanHome\models", "$VigyanHome\logs" | Out-Null
+New-Item -ItemType Directory -Force -Path "$InstallRoot\src", "$InstallRoot\assets", "$InstallRoot\bin", "$VigyanHome\models", "$VigyanHome\logs" | Out-Null
 Copy-Item -Recurse -Force "$ScriptDir\src\*" "$InstallRoot\src\"
 Copy-Item -Recurse -Force "$ScriptDir\assets\*" "$InstallRoot\assets\"
+if (Test-Path "$ScriptDir\bin") {
+  Copy-Item -Recurse -Force "$ScriptDir\bin\*" "$InstallRoot\bin\"
+}
 
 $StartMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Vigyan Pro.lnk"
 $WshShell = New-Object -ComObject WScript.Shell

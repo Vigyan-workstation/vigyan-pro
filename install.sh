@@ -60,7 +60,10 @@ if [[ -d "$SCRIPT_DIR/bin" ]]; then
 fi
 cat > "$INSTALL_ROOT/bin/vigyan-pro" <<'LAUNCHER'
 #!/usr/bin/env bash
-export PYTHONPATH="$HOME/.local/share/vigyan-pro/src:/usr/lib/python3.14/site-packages:${PYTHONPATH:-}"
+export PYTHONPATH="$HOME/.local/share/vigyan-pro/src:${PYTHONPATH:-}"
+if [[ "$(uname -s)" == "Darwin" && -f "$HOME/.local/share/vigyan-pro/src/launch_desktop_mac.py" ]]; then
+  exec python3 "$HOME/.local/share/vigyan-pro/src/launch_desktop_mac.py" "$@"
+fi
 exec python3 "$HOME/.local/share/vigyan-pro/src/launch_desktop.py" "$@"
 LAUNCHER
 chmod +x "$INSTALL_ROOT/bin/vigyan-pro"
@@ -103,7 +106,7 @@ MACRUN
 <plist version="1.0"><dict>
   <key>CFBundleName</key><string>Vigyan Pro</string>
   <key>CFBundleIdentifier</key><string>in.experimentlab.vigyanpro</string>
-  <key>CFBundleVersion</key><string>6.1.0</string>
+  <key>CFBundleVersion</key><string>6.2.0</string>
   <key>CFBundleExecutable</key><string>vigyan-pro</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
 </dict></plist>

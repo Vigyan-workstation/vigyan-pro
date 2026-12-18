@@ -6,19 +6,26 @@ on:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   release:
-    permissions:
-      contents: write
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: 'macos-latest'
+            target: 'aarch64-apple-darwin'
             args: '--target aarch64-apple-darwin'
+          - platform: 'macos-latest'
+            target: 'x86_64-apple-darwin'
+            args: '--target x86_64-apple-darwin'
           - platform: 'ubuntu-22.04'
+            target: 'x86_64-unknown-linux-gnu'
             args: ''
           - platform: 'windows-latest'
+            target: 'x86_64-pc-windows-msvc'
             args: ''
 
     runs-on: ${{ matrix.platform }}
@@ -38,7 +45,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || '' }}
+          targets: ${{ matrix.target }}
 
       - name: Install Linux system dependencies
         if: matrix.platform == 'ubuntu-22.04'
@@ -49,12 +56,62 @@ jobs:
       - name: Install Python Sidecar Dependencies & PyInstaller
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller sympy pint psutil pillow
+          pip install pyinstaller sympy pint psutil pillow numpy
 
       - name: Build PyInstaller Sidecar
         shell: bash
         run: |
           pyinstaller --noconfirm --clean --distpath src-tauri/resources --workpath packaging/build packaging/pyinstaller/vigyan-bridge.spec
+
+      - name: Stage Bundled llama-server (Vulkan + CPU / Metal)
+        shell: bash
+        run: |
+          set -euo pipefail
+          LLAMA_TAG="b13435"
+          MAC_X64_TAG="b12411"
+          DEST="src-tauri/resources/llama-backends"
+          rm -rf "$DEST"
+          mkdir -p "$DEST"
+
+          if [[ "${{ matrix.target }}" == "x86_64-unknown-linux-gnu" ]]; then
+            for pair in "vulkan:llama-${LLAMA_TAG}-bin-ubuntu-vulkan-x64.tar.gz" "cpu:llama-${LLAMA_TAG}-bin-ubuntu-x64.tar.gz"; do
+              b="${pair%%:*}"; f="${pair##*:}"
+              mkdir -p "$DEST/$b" tmp_llama
+              curl -fsSL "https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_TAG}/${f}" -o llama.tar.gz
+              tar -xzf llama.tar.gz -C tmp_llama
+              find tmp_llama -type f -name "llama-server" -exec cp {} "$DEST/$b/llama-server" \;
+              find tmp_llama \( -type f -o -type l \) -name "lib*.so*" -exec cp -P {} "$DEST/$b/" \;
+              chmod +x "$DEST/$b/llama-server"
+              rm -rf llama.tar.gz tmp_llama
+            done
+          elif [[ "${{ matrix.target }}" == "x86_64-pc-windows-msvc" ]]; then
+            for pair in "vulkan:llama-${LLAMA_TAG}-bin-win-vulkan-x64.zip" "cpu:llama-${LLAMA_TAG}-bin-win-cpu-x64.zip"; do
+              b="${pair%%:*}"; f="${pair##*:}"
+              mkdir -p "$DEST/$b" tmp_llama
+              curl -fsSL "https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_TAG}/${f}" -o llama.zip
+              unzip -q -o llama.zip -d tmp_llama
+              find tmp_llama -type f -name "llama-server.exe" -exec cp {} "$DEST/$b/llama-server.exe" \;
+              find tmp_llama -type f -name "*.dll" -exec cp {} "$DEST/$b/" \;
+              rm -rf llama.zip tmp_llama
+            done
+          elif [[ "${{ matrix.target }}" == "aarch64-apple-darwin" ]]; then
+            mkdir -p "$DEST/metal" tmp_llama
+            curl -fsSL "https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_TAG}/llama-${LLAMA_TAG}-bin-macos-arm64.tar.gz" -o llama.tar.gz
+            tar -xzf llama.tar.gz -C tmp_llama
+            find tmp_llama -type f -name "llama-server" -exec cp {} "$DEST/metal/llama-server" \;
+            find tmp_llama \( -type f -o -type l \) -name "*.dylib" -exec cp -P {} "$DEST/metal/" \;
+            chmod +x "$DEST/metal/llama-server"
+            rm -rf llama.tar.gz tmp_llama
+          elif [[ "${{ matrix.target }}" == "x86_64-apple-darwin" ]]; then
+            mkdir -p "$DEST/cpu" tmp_llama
+            curl -fsSL "https://github.com/ggml-org/llama.cpp/releases/download/${MAC_X64_TAG}/llama-${MAC_X64_TAG}-bin-macos-x64.tar.gz" -o llama.tar.gz
+            tar -xzf llama.tar.gz -C tmp_llama
+            find tmp_llama -type f -name "llama-server" -exec cp {} "$DEST/cpu/llama-server" \;
+            find tmp_llama \( -type f -o -type l \) -name "*.dylib" -exec cp -P {} "$DEST/cpu/" \;
+            chmod +x "$DEST/cpu/llama-server"
+            rm -rf llama.tar.gz tmp_llama
+          fi
+          ls -la "$DEST"
 
       - name: Build Svelte Frontend
         shell: bash
@@ -70,7 +127,23 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: 'Vigyan Pro v__VERSION__'
-          releaseBody: 'See the assets to download this version and install.'
-          releaseDraft: true
+          releaseBody: 'Zero-dependency multi-OS desktop installers bundling Tauri, Python sidecar, and Vulkan/Metal/CPU llama-server (PolyForm Noncommercial 1.0.0).'
+          releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+
+  publish-checksums:
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate and Upload SHA256SUMS
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p dist_assets
+          gh release download "${{ github.ref_name }}" -R "${{ github.repository }}" -D dist_assets
+          cd dist_assets
+          rm -f SHA256SUMS
+          sha256sum * > SHA256SUMS
+          gh release upload "${{ github.ref_name }}" SHA256SUMS -R "${{ github.repository }}" --clobber
