@@ -89,7 +89,7 @@ jobs:
               b="${pair%%:*}"; f="${pair##*:}"
               mkdir -p "$DEST/$b" tmp_llama
               curl -fsSL "https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_TAG}/${f}" -o llama.zip
-              unzip -q -o llama.zip -d tmp_llama
+              powershell.exe -NoProfile -Command "Expand-Archive -Force -Path 'llama.zip' -DestinationPath 'tmp_llama'"
               find tmp_llama -type f -name "llama-server.exe" -exec cp {} "$DEST/$b/llama-server.exe" \;
               find tmp_llama -type f -name "*.dll" -exec cp {} "$DEST/$b/" \;
               rm -rf llama.zip tmp_llama
