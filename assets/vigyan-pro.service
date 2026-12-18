@@ -4,8 +4,8 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/hello/Downloads/vigyan pro workstation/vigyan-pro-desktop
-ExecStart=/home/hello/Downloads/vigyan pro workstation/vigyan-pro-desktop/launch.sh
+WorkingDirectory=%h/.local/share/vigyan-pro
+ExecStart=%h/.local/share/vigyan-pro/launch.sh
 Restart=on-failure
 RestartSec=5
 
